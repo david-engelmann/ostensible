@@ -164,7 +164,7 @@ fn parse(args: &[OsString]) -> Parsed {
                     }
                     json = true;
                 }
-                "--timeout" | "--python" => {
+                _ => {
                     let value = match inline {
                         Some(value) => value,
                         None => {
