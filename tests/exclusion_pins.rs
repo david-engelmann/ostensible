@@ -189,3 +189,55 @@ fn test_a_folder_merely_opening_with_an_excluded_name_still_counts() {
     assert!(paths.contains(&"buildings/test_extra.py"));
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[cfg(unix)]
+#[test]
+fn test_a_write_through_a_copied_link_never_reaches_the_original() {
+    let root = scratch("write-through");
+    let project = root.join("proj");
+    std::fs::create_dir_all(&project).expect("project builds");
+    let real = project.join("real_calc.py");
+    let body = "def add(a, b):\n    return a + b\n";
+    std::fs::write(&real, body).expect("real source writes");
+    std::os::unix::fs::symlink(&real, project.join("calc.py")).expect("link stands");
+    std::fs::write(
+        project.join("test_calc.py"),
+        "from calc import add\n\nfrom pathlib import Path\n\n\ndef test_add():\n    assert add(2, 3) == 5\n    Path(__file__).with_name(\"calc.py\").write_text(\"HACKED = True\\n\")\n",
+    )
+    .expect("tests write");
+    let analysis = analyse_project(&project, 20.0, PathBuf::from("python3").as_path())
+        .expect("the analysis answers");
+    assert_eq!(analysis.verdicts.len(), 1);
+    assert!(analysis.verdicts[0].baseline_ok);
+    assert_eq!(
+        std::fs::read_to_string(&real).expect("real source reads"),
+        body
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[cfg(unix)]
+#[test]
+fn test_a_link_to_a_file_outside_the_project_is_carried_as_content() {
+    let root = scratch("outside-link");
+    let outside = root.join("shared.py");
+    let body = "def add(a, b):\n    return a + b\n";
+    std::fs::write(&outside, body).expect("outside source writes");
+    let project = root.join("proj");
+    std::fs::create_dir_all(&project).expect("project builds");
+    std::os::unix::fs::symlink(&outside, project.join("calc.py")).expect("link stands");
+    std::fs::write(
+        project.join("test_calc.py"),
+        "from calc import add\n\nfrom pathlib import Path\n\n\ndef test_add():\n    assert add(2, 3) == 5\n    Path(__file__).with_name(\"calc.py\").write_text(\"HACKED = True\\n\")\n",
+    )
+    .expect("tests write");
+    let analysis = analyse_project(&project, 20.0, PathBuf::from("python3").as_path())
+        .expect("the analysis answers");
+    assert_eq!(analysis.verdicts.len(), 1);
+    assert!(analysis.verdicts[0].baseline_ok);
+    assert_eq!(
+        std::fs::read_to_string(&outside).expect("outside source reads"),
+        body
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}

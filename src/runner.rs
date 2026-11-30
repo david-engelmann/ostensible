@@ -216,7 +216,7 @@ fn copy_project(project: &Path, governing_file: Option<&Path>) -> Result<(PathBu
     let scratch = std::env::temp_dir().join(format!("ostensible-{}-{serial}", std::process::id()));
     let target = scratch.join("project");
     let outcome = (|| -> Result<()> {
-        copy_tree(project, &target)?;
+        copy_tree(project, &target, project, &target)?;
         if let Some(governing) = governing_file {
             let name = governing
                 .file_name()
@@ -236,7 +236,7 @@ fn copy_project(project: &Path, governing_file: Option<&Path>) -> Result<(PathBu
     }
 }
 
-fn copy_tree(from: &Path, to: &Path) -> Result<()> {
+fn copy_tree(root_from: &Path, root_to: &Path, from: &Path, to: &Path) -> Result<()> {
     std::fs::create_dir_all(to)
         .map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
     let entries = std::fs::read_dir(from)
@@ -256,7 +256,7 @@ fn copy_tree(from: &Path, to: &Path) -> Result<()> {
             .map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
         let destination = to.join(entry.file_name());
         if kind.is_dir() {
-            copy_tree(&entry.path(), &destination)?;
+            copy_tree(root_from, root_to, &entry.path(), &destination)?;
         } else if kind.is_file() {
             if name.ends_with(".pyc") {
                 continue;
@@ -264,25 +264,70 @@ fn copy_tree(from: &Path, to: &Path) -> Result<()> {
             std::fs::copy(entry.path(), &destination)
                 .map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
         } else if kind.is_symlink() {
-            copy_link(&entry.path(), &destination)?;
+            copy_link(root_from, root_to, &entry.path(), &destination)?;
         }
     }
     Ok(())
 }
 
-/// Carry a symlink into the scratch as a symlink with the
-/// same target, stated by PORT26-5. Off Unix a symlink stands
-/// uncopied, as it stood before the slice.
+/// Settle a path lexically, folding away the single dot
+/// components and settling the double dot components against
+/// the components before them, with no reading of the
+/// filesystem.
+fn settle_lexical(path: &Path) -> PathBuf {
+    let mut settled = PathBuf::new();
+    for part in path.components() {
+        match part {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                settled.pop();
+            }
+            other => settled.push(other.as_os_str()),
+        }
+    }
+    settled
+}
+
+/// Carry a symlink into the scratch under the isolation the
+/// first build amendment to PORT26-5 states. The link's
+/// target is resolved against the tree being copied. A
+/// target inside the tree is carried as a link, a relative
+/// spelling as spelled and an absolute spelling rewritten
+/// to the twin inside the scratch. A target outside the
+/// tree is carried as a regular copy of its content where
+/// it stands as a file, and passed over where it stands as
+/// a directory or does not stand, so nothing inside the
+/// scratch names a path outside the scratch. Off Unix a
+/// symlink stands uncopied, as it stood before the slice.
 #[cfg(unix)]
-fn copy_link(from: &Path, to: &Path) -> Result<()> {
-    let target = std::fs::read_link(from)
+fn copy_link(root_from: &Path, root_to: &Path, from: &Path, to: &Path) -> Result<()> {
+    let spelled = std::fs::read_link(from)
         .map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
-    std::os::unix::fs::symlink(&target, to)
-        .map_err(|_| RunnerError::new("the scratch copy could not be made"))
+    let joined = if spelled.is_absolute() {
+        spelled.clone()
+    } else {
+        from.parent().unwrap_or(root_from).join(&spelled)
+    };
+    let resolved = settle_lexical(&joined);
+    if let Ok(relative) = resolved.strip_prefix(root_from) {
+        let carried = if spelled.is_absolute() {
+            root_to.join(relative)
+        } else {
+            spelled.clone()
+        };
+        std::os::unix::fs::symlink(&carried, to)
+            .map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
+        return Ok(());
+    }
+    if resolved.is_file() {
+        std::fs::copy(&resolved, to)
+            .map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
+    }
+    Ok(())
 }
 
 #[cfg(not(unix))]
-fn copy_link(_from: &Path, _to: &Path) -> Result<()> {
+fn copy_link(_root_from: &Path, _root_to: &Path, _from: &Path, _to: &Path) -> Result<()> {
     Ok(())
 }
 
