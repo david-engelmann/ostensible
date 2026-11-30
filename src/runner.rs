@@ -3,7 +3,10 @@
 //! of sources, the scratch copies, the runs of pytest over those
 //! copies with their timeout discipline, and the assembly of the
 //! analysis from the runs, filling the model of PORT-2 exactly as
-//! the Python machinery fills its own.
+//! the Python machinery fills its own. PORT26 states the
+//! excluded trees in discovery and in the scratch copy, the
+//! preserved symlinks of the copy, and the pre-flight probe the
+//! door runs over the chosen interpreter.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -34,6 +37,27 @@ impl RunnerError {
 }
 
 type Result<T> = std::result::Result<T, RunnerError>;
+
+/// The directory names the discovery walk and the scratch
+/// copy pass over whole, stated by PORT26-4 and PORT26-5,
+/// beside the copy's standing skips.
+const EXCLUDED_TREES: [&str; 11] = [
+    ".venv",
+    "venv",
+    "env",
+    ".tox",
+    ".nox",
+    ".mypy_cache",
+    ".ruff_cache",
+    "node_modules",
+    "build",
+    "dist",
+    "site-packages",
+];
+
+fn is_excluded_tree(name: &str) -> bool {
+    EXCLUDED_TREES.contains(&name)
+}
 
 fn read_text(path: &Path) -> Result<String> {
     let bytes = std::fs::read(path).map_err(|_| RunnerError::new("the file could not be read"))?;
@@ -74,7 +98,13 @@ fn discover(project: &Path, settings: &CollectionSettings) -> Result<(Vec<PathBu
                 .file_type()
                 .map_err(|_| RunnerError::new("the project could not be walked"))?;
             if kind.is_dir() {
-                pending.push(path);
+                let name = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                if !is_excluded_tree(&name) {
+                    pending.push(path);
+                }
             } else if kind.is_file() && path.extension().map(|ext| ext == "py").unwrap_or(false) {
                 all.push(path);
             }
@@ -214,7 +244,8 @@ fn copy_tree(from: &Path, to: &Path) -> Result<()> {
     for entry in entries {
         let entry = entry.map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name == "__pycache__" || name == ".git" || name == ".pytest_cache" {
+        if name == "__pycache__" || name == ".git" || name == ".pytest_cache" || is_excluded_tree(&name)
+        {
             continue;
         }
         let kind = entry
@@ -229,9 +260,55 @@ fn copy_tree(from: &Path, to: &Path) -> Result<()> {
             }
             std::fs::copy(entry.path(), &destination)
                 .map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
+        } else if kind.is_symlink() {
+            copy_link(&entry.path(), &destination)?;
         }
     }
     Ok(())
+}
+
+/// Carry a symlink into the scratch as a symlink with the
+/// same target, stated by PORT26-5. Off Unix a symlink stands
+/// uncopied, as it stood before the slice.
+#[cfg(unix)]
+fn copy_link(from: &Path, to: &Path) -> Result<()> {
+    let target = std::fs::read_link(from)
+        .map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
+    std::os::unix::fs::symlink(&target, to)
+        .map_err(|_| RunnerError::new("the scratch copy could not be made"))
+}
+
+#[cfg(not(unix))]
+fn copy_link(_from: &Path, _to: &Path) -> Result<()> {
+    Ok(())
+}
+
+/// Write one mutant over its scratch target. A copied symlink
+/// at the target is replaced, never written through, so the
+/// link's target is never written, stated by PORT26-5.
+fn write_mutant(target: &Path, source: &str) -> Result<()> {
+    let is_link = target
+        .symlink_metadata()
+        .map(|meta| meta.file_type().is_symlink())
+        .unwrap_or(false);
+    if is_link {
+        let _ = std::fs::remove_file(target);
+    }
+    std::fs::write(target, format!("{source}\n"))
+        .map_err(|_| RunnerError::new("the mutant could not be written"))
+}
+
+/// Whether the interpreter can import pytest, probed once
+/// with its streams standing null, the pre-flight reading
+/// PORT26-3 states for the door.
+pub fn pytest_importable(interpreter: &Path) -> bool {
+    Command::new(interpreter)
+        .args(["-c", "import pytest"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -317,8 +394,7 @@ fn whole_file_outcomes(
             let (scratch, copy) = copy_project(project, governing_file)?;
             let written = (|| -> Result<RunOutcome> {
                 let target = copy.join(relative_source);
-                std::fs::write(&target, format!("{}\n", mutant.source))
-                    .map_err(|_| RunnerError::new("the mutant could not be written"))?;
+                write_mutant(&target, &mutant.source)?;
                 run_pytest(interpreter, &copy, relative_test, timeout, None)
             })();
             let _ = std::fs::remove_dir_all(&scratch);
@@ -431,8 +507,7 @@ pub fn analyse_project(
                 let (scratch, copy) = copy_project(&project, governing_file.as_deref())?;
                 let runs = (|| -> Result<Vec<(usize, RunOutcome)>> {
                     let target = copy.join(relative_source);
-                    std::fs::write(&target, format!("{}\n", mutant.source))
-                        .map_err(|_| RunnerError::new("the mutant could not be written"))?;
+                    write_mutant(&target, &mutant.source)?;
                     let mut done = Vec::new();
                     for (index, function) in function_verdicts.iter().enumerate() {
                         if !function.baseline_ok {
