@@ -255,9 +255,6 @@ fn test_a_file_carrying_an_excluded_name_still_copies() {
     let analysis = analyse_project(&project, 20.0, PathBuf::from("python3").as_path())
         .expect("the analysis answers");
     assert_eq!(analysis.verdicts.len(), 2);
-    assert!(analysis
-        .verdicts
-        .iter()
-        .all(|verdict| verdict.baseline_ok));
+    assert!(analysis.verdicts.iter().all(|verdict| verdict.baseline_ok));
     let _ = std::fs::remove_dir_all(&root);
 }
