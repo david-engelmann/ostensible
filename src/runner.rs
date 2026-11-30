@@ -244,7 +244,10 @@ fn copy_tree(from: &Path, to: &Path) -> Result<()> {
     for entry in entries {
         let entry = entry.map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name == "__pycache__" || name == ".git" || name == ".pytest_cache" || is_excluded_tree(&name)
+        if name == "__pycache__"
+            || name == ".git"
+            || name == ".pytest_cache"
+            || is_excluded_tree(&name)
         {
             continue;
         }

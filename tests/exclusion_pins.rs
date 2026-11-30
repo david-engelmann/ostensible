@@ -46,7 +46,14 @@ fn decoy_test(project: &Path, tree: &str) {
 fn test_files_under_excluded_trees_are_not_discovered() {
     let root = scratch("discovery");
     let project = pair_project(&root);
-    for tree in ["venv", "env", "build", "dist", "node_modules", "site-packages"] {
+    for tree in [
+        "venv",
+        "env",
+        "build",
+        "dist",
+        "node_modules",
+        "site-packages",
+    ] {
         decoy_test(&project, tree);
     }
     let analysis = analyse_project(&project, 20.0, PathBuf::from("python3").as_path())

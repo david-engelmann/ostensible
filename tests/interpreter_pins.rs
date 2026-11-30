@@ -183,7 +183,11 @@ fn test_the_python_flag_beats_the_project_virtualenv() {
     let project = pair_project(&root);
     let venv_python = project.join(".venv").join("bin").join("python3");
     failing_interpreter(&venv_python);
-    let output = door(&["--python", "python3", project.to_str().expect("path is text")]);
+    let output = door(&[
+        "--python",
+        "python3",
+        project.to_str().expect("path is text"),
+    ]);
     assert_eq!(output.status.code(), Some(0));
     assert!(!stdout_text(&output).is_empty());
     let _ = std::fs::remove_dir_all(&root);
