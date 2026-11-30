@@ -244,11 +244,7 @@ fn copy_tree(root_from: &Path, root_to: &Path, from: &Path, to: &Path) -> Result
     for entry in entries {
         let entry = entry.map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name == "__pycache__"
-            || name == ".git"
-            || name == ".pytest_cache"
-            || is_excluded_tree(&name)
-        {
+        if name == "__pycache__" || name == ".git" || name == ".pytest_cache" {
             continue;
         }
         let kind = entry
@@ -256,6 +252,9 @@ fn copy_tree(root_from: &Path, root_to: &Path, from: &Path, to: &Path) -> Result
             .map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
         let destination = to.join(entry.file_name());
         if kind.is_dir() {
+            if is_excluded_tree(&name) {
+                continue;
+            }
             copy_tree(root_from, root_to, &entry.path(), &destination)?;
         } else if kind.is_file() {
             if name.ends_with(".pyc") {

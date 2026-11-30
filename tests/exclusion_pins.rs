@@ -241,3 +241,23 @@ fn test_a_link_to_a_file_outside_the_project_is_carried_as_content() {
     );
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn test_a_file_carrying_an_excluded_name_still_copies() {
+    let root = scratch("named-file");
+    let project = pair_project(&root);
+    std::fs::write(project.join("build"), "payload\n").expect("data file writes");
+    std::fs::write(
+        project.join("test_data.py"),
+        "from pathlib import Path\n\n\ndef test_payload():\n    assert Path(__file__).with_name(\"build\").read_text() == \"payload\\n\"\n",
+    )
+    .expect("data test writes");
+    let analysis = analyse_project(&project, 20.0, PathBuf::from("python3").as_path())
+        .expect("the analysis answers");
+    assert_eq!(analysis.verdicts.len(), 2);
+    assert!(analysis
+        .verdicts
+        .iter()
+        .all(|verdict| verdict.baseline_ok));
+    let _ = std::fs::remove_dir_all(&root);
+}
