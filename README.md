@@ -46,6 +46,16 @@ Agent written suites flood repos with tests that cannot fail for a real reason, 
   </picture>
 </p>
 
+## Scope
+
+| ostensible does | ostensible does not |
+| --- | --- |
+| Scan Python test files statically for assertions that only check a mock against its own configured value | Execute any Python during the static scan |
+| Apply a fixed panel of four mutation families (`return_none`, `compare_invert`, `bool_negate`, `constant_shift`) to the code under test in scratch copies | Modify your project in place (each mutant runs in a temporary copy) |
+| Name each test that stayed green under every applicable mutant, next to the mutants that walked through it | Claim that a surviving mutant proves a test worthless, or that a killed mutant proves it strong (verdicts cover this fixed panel only) |
+| Run `pytest` through the interpreter you name with `--python`, or through the one it resolves from the project | Sandbox the test suite it runs (use a container or VM for untrusted code) |
+| Print a text report or sorted-key JSON (`cantfail-report/3`) | Plant defects across real gates or rank tests by runtime value, which `canaryfield` and `greenharvest` do |
+
 ## Install
 
 Install from source with Cargo (Rust 1.80 or newer) or via `cargo-binstall` and the checksum-verifying installer script on releases carrying prebuilt archives (`v0.19.0` once release archives are attached and `v0.20.0` onward).
@@ -64,7 +74,7 @@ From a local checkout, `cargo build --release --locked` places the binary at `ta
 
 ## Quickstart
 
-Ostensible executes `pytest` through the first `python3` executable on `PATH`. Activate your project virtual environment first (avoiding `pip install -e .` on `src/` layouts in favour of `pythonpath = ["src"]` in `pyproject.toml` so scratch copies import mutated code), then clone this repository to try the bundled `examples/demo_project` or pass your own project folder.
+Ostensible runs `pytest` through the interpreter given by `--python`. Without the flag it uses the project's own `.venv` interpreter, then the active `VIRTUAL_ENV`, then `python3` on `PATH`, and it exits with code `2` before any analysis if that interpreter cannot import `pytest`. Install `pytest` into the environment ostensible will use (avoiding `pip install -e .` on `src/` layouts in favour of `pythonpath = ["src"]` in `pyproject.toml` so scratch copies import mutated code), then clone this repository to try the bundled `examples/demo_project` or pass your own project folder.
 
 ```sh
 git clone https://github.com/david-engelmann/ostensible.git
@@ -121,10 +131,10 @@ A surviving mutant is evidence about this fixed panel only. It does not prove a 
 ## Running it
 
 ```
-ostensible [-h | --help] [--json] [--timeout SECONDS] <project>
+ostensible [-h | --help] [--json] [--timeout SECONDS] [--python PATH] <project>
 ```
 
-The report prints as text, or as JSON under `--json`. The timeout bounds each single test file run and stands at 30 seconds where no flag gives it. The runs the tool makes are `pytest` runs, read under the `python3` the path provides, and the naming settings of the project are read from the one config source `pytest` itself would use.
+The report prints as text, or as JSON under `--json`. The timeout bounds each single test file run and stands at 30 seconds where no flag gives it. Every run the tool makes is a `pytest` run under the interpreter named by `--python`, or resolved in order from `<project>/.venv`, then `VIRTUAL_ENV`, then `python3` on `PATH`. Virtual environment, build, cache, and `node_modules` trees are left out of test discovery and the scratch copies. The test naming settings are read from the one config source `pytest` itself would use.
 
 ## Verification and Performance
 
