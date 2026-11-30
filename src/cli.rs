@@ -1,5 +1,6 @@
 //! The command line door, stated by PORT11. The door reads one
-//! positional project and the flags --json and --timeout, on the
+//! positional project and the flags --json, --timeout and
+//! --python, on the
 //! acceptance the port's probes recorded for the Python parser
 //! it replaces, a flag abbreviated to a unique prefix, the
 //! equals form for a valued flag, flags standing in any order
@@ -8,18 +9,22 @@
 //! separator -- making every token after it positional. The
 //! usage and help and error texts are the door's own, the
 //! Python parser's texts standing outside parity under the
-//! divergence PORT11-2 states.
+//! divergence PORT11-2 states. PORT26 adds the python flag,
+//! the interpreter resolution across the flag, the project
+//! virtualenv, VIRTUAL_ENV and python3, and the pre-flight
+//! probe that refuses where the chosen interpreter cannot
+//! import pytest.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use crate::report::{to_json, to_text};
-use crate::runner::analyse_project;
+use crate::runner::{analyse_project, pytest_importable};
 
 /// The one line every usage refusal prints.
-pub const USAGE: &str = "usage: ostensible [--json] [--timeout SECONDS] <project>";
+pub const USAGE: &str = "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] <project>";
 
-const HELP: &str = "usage: ostensible [--json] [--timeout SECONDS] <project>
+const HELP: &str = "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] <project>
 
 Name the tests that no mutation in a fixed panel can turn red.
 
@@ -27,9 +32,10 @@ options:
   -h, --help  show this help and exit
   --json  print the report as JSON instead of text
   --timeout SECONDS  the timeout in seconds for each single test file run, standing at 30 where no flag gives it
+  --python PATH  the interpreter that runs the tests, standing resolved from the project and the environment where no flag gives it
 ";
 
-const LONG_FLAGS: [&str; 3] = ["--help", "--json", "--timeout"];
+const LONG_FLAGS: [&str; 4] = ["--help", "--json", "--timeout", "--python"];
 
 enum Parsed {
     Help,
@@ -38,6 +44,7 @@ enum Parsed {
         project_text: String,
         json: bool,
         timeout: f64,
+        python: Option<String>,
     },
     Refuse,
 }
@@ -89,6 +96,7 @@ fn parse(args: &[OsString]) -> Parsed {
     let mut project: Option<(PathBuf, String)> = None;
     let mut json = false;
     let mut timeout: f64 = 30.0;
+    let mut python: Option<String> = None;
     let mut deferred_refusal = false;
     let mut separated = false;
     let mut index = 0;
@@ -173,9 +181,13 @@ fn parse(args: &[OsString]) -> Parsed {
                             }
                         }
                     };
-                    match read_timeout(&value) {
-                        Some(parsed) => timeout = parsed,
-                        None => return Parsed::Refuse,
+                    if matched[0] == "--timeout" {
+                        match read_timeout(&value) {
+                            Some(parsed) => timeout = parsed,
+                            None => return Parsed::Refuse,
+                        }
+                    } else {
+                        python = Some(value);
                     }
                 }
             }
@@ -197,6 +209,7 @@ fn parse(args: &[OsString]) -> Parsed {
             project_text,
             json,
             timeout,
+            python,
         },
         None => Parsed::Refuse,
     }
@@ -220,12 +233,21 @@ pub fn run(args: &[OsString]) -> i32 {
             project_text,
             json,
             timeout,
+            python,
         } => {
             if !project.is_dir() {
                 eprintln!("project directory not found - {project_text}");
                 return 2;
             }
-            match analyse_project(&project, timeout, Path::new("python3")) {
+            let interpreter = resolve_interpreter(&project, python.as_deref());
+            if !pytest_importable(&interpreter) {
+                eprintln!(
+                    "pytest is not available to the chosen interpreter - {}",
+                    interpreter.display()
+                );
+                return 2;
+            }
+            match analyse_project(&project, timeout, &interpreter) {
                 Ok(analysis) => {
                     if json {
                         println!("{}", to_json(&analysis));
@@ -241,4 +263,39 @@ pub fn run(args: &[OsString]) -> i32 {
             }
         }
     }
+}
+
+/// The interpreter standing under a virtualenv root, at
+/// bin/python3, or at Scripts/python.exe on Windows.
+fn venv_interpreter(base: &Path) -> PathBuf {
+    if cfg!(windows) {
+        base.join("Scripts").join("python.exe")
+    } else {
+        base.join("bin").join("python3")
+    }
+}
+
+/// Resolve the interpreter of a run, stated by PORT26-2. An
+/// interpreter named by the flag stands as named. Where no flag
+/// names one, the project's own virtualenv stands first, then
+/// the interpreter of VIRTUAL_ENV where the variable is set and
+/// not empty, a preference whose interpreter file does not
+/// stand falling through to the next, and python3 stands last.
+fn resolve_interpreter(project: &Path, named: Option<&str>) -> PathBuf {
+    if let Some(named) = named {
+        return PathBuf::from(named);
+    }
+    let project_venv = venv_interpreter(&project.join(".venv"));
+    if project_venv.is_file() {
+        return project_venv;
+    }
+    if let Ok(virtual_env) = std::env::var("VIRTUAL_ENV") {
+        if !virtual_env.is_empty() {
+            let env_interpreter = venv_interpreter(Path::new(&virtual_env));
+            if env_interpreter.is_file() {
+                return env_interpreter;
+            }
+        }
+    }
+    PathBuf::from("python3")
 }
