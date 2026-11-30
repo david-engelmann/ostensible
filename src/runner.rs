@@ -259,8 +259,8 @@ fn run_pytest(
     let mut child = Command::new(interpreter)
         .args(["-m", "pytest", "-q", "-p", "no:cacheprovider", &target])
         .current_dir(project_copy)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .spawn()
         .map_err(|_| RunnerError::new("the pytest run could not be started"))?;
     let deadline = Instant::now() + timeout;
