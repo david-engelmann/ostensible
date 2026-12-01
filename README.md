@@ -46,6 +46,16 @@ Agent written suites flood repos with tests that cannot fail for a real reason, 
   </picture>
 </p>
 
+## Scope
+
+| ostensible does | ostensible does not |
+| --- | --- |
+| Scan Python test files statically for assertions that only check a mock against its own configured value | Execute any Python during the static scan |
+| Apply a fixed panel of four mutation families (`return_none`, `compare_invert`, `bool_negate`, `constant_shift`) to the code under test in scratch copies | Modify your project in place (each mutant runs in a temporary copy) |
+| Name each test that stayed green under every applicable mutant, next to the mutants that walked through it | Claim that a surviving mutant proves a test worthless, or that a killed mutant proves it strong (verdicts cover this fixed panel only) |
+| Run `pytest` through the interpreter you name with `--python`, or through the one it resolves from the project | Sandbox the test suite it runs (use a container or VM for untrusted code) |
+| Print a text report or sorted-key JSON (`cantfail-report/3`) | Plant defects across real gates or rank tests by runtime value, which `canaryfield` and `greenharvest` do |
+
 ## Install
 
 Install from source with Cargo (Rust 1.80 or newer) or via `cargo-binstall` and the checksum-verifying installer script on releases carrying prebuilt archives (`v0.19.0` once release archives are attached and `v0.20.0` onward).
@@ -64,7 +74,7 @@ From a local checkout, `cargo build --release --locked` places the binary at `ta
 
 ## Quickstart
 
-Ostensible executes `pytest` through the first `python3` executable on `PATH`. Activate your project virtual environment first (avoiding `pip install -e .` on `src/` layouts in favour of `pythonpath = ["src"]` in `pyproject.toml` so scratch copies import mutated code), then clone this repository to try the bundled `examples/demo_project` or pass your own project folder.
+Ostensible runs `pytest` through the interpreter given by `--python`. Without the flag it uses the project's own `.venv` interpreter, then the active `VIRTUAL_ENV`, then `python3` on `PATH`, and it exits with code `2` before any analysis if that interpreter cannot import `pytest`. Install `pytest` into the environment ostensible will use (avoiding `pip install -e .` on `src/` layouts in favour of `pythonpath = ["src"]` in `pyproject.toml` so scratch copies import mutated code), then clone this repository to try the bundled `examples/demo_project` or pass your own project folder.
 
 ```sh
 git clone https://github.com/david-engelmann/ostensible.git
@@ -121,10 +131,10 @@ A surviving mutant is evidence about this fixed panel only. It does not prove a 
 ## Running it
 
 ```
-ostensible [-h | --help] [--json] [--timeout SECONDS] <project>
+ostensible [-h | --help] [--json] [--timeout SECONDS] [--python PATH] <project>
 ```
 
-The report prints as text, or as JSON under `--json`. The timeout bounds each single test file run and stands at 30 seconds where no flag gives it. The runs the tool makes are `pytest` runs, read under the `python3` the path provides, and the naming settings of the project are read from the one config source `pytest` itself would use.
+The report prints as text, or as JSON under `--json`. The timeout bounds each single test file run and stands at 30 seconds where no flag gives it. Every run the tool makes is a `pytest` run under the interpreter named by `--python`, or resolved in order from `<project>/.venv`, then `VIRTUAL_ENV`, then `python3` on `PATH`. Virtual environment, build, cache, and `node_modules` trees are left out of test discovery and the scratch copies. The test naming settings are read from the one config source `pytest` itself would use.
 
 ## Verification and Performance
 
@@ -208,7 +218,7 @@ Slice 14 is built on a local branch as the Round 13 work increment. The fixture 
 
 Rust port slice 1 is built on a local branch as the Round 14 work increment. The repository now carries a Rust library crate beside the Python package, with the report reading ported whole and the collection settings reading ported whole, proven by recorded conformance across 189 cases in which the answers the landed Python gave over inputs drawn from its own suite and from the shapes its obligations name stand beside the inputs and the Rust tests run against them offline. The crate renders the JSON document and the text report byte for byte as the Python report module renders them, and it resolves the collection settings of a project folder with the same upward search and the same source order and the same broken source rule, with the glob reading and the ini reading and the toml reading reproduced case for case. The static scan and the Python source parser it carries stay Python only whole, and that parser is the next and largest piece the port takes. The Python suite stands unchanged beside the Rust suite, and the schema stays at cantfail-report/3 and the demo reports still regenerate byte identical.
 
-Round 1 closed on 2026-10-31. Slice 2 was built, then audited and reviewed on two axes and attacked by a red team, and every material finding was fixed in the contract fix obligations FIX-1 to FIX-7 before the owner of this line approved the round. Round 2 closed on 2026-10-31 the same way, with slice 3 audited and reviewed on two axes and attacked by a red team and every material finding fixed under FIX-8 to FIX-13 before the owner of this line approved the round. Closed rounds are 35 of 100. Round 3 closed on 2026-11-01 the same way, with slice 4 audited and reviewed on two axes and attacked by a red team and every material finding fixed under FIX-14 to FIX-19 before the owner of this line approved the round.
+Round 1 closed on 2026-10-31. Slice 2 was built, then audited and reviewed on two axes and attacked by a red team, and every material finding was fixed in the contract fix obligations FIX-1 to FIX-7 before the owner of this line approved the round. Round 2 closed on 2026-10-31 the same way, with slice 3 audited and reviewed on two axes and attacked by a red team and every material finding fixed under FIX-8 to FIX-13 before the owner of this line approved the round. Round 3 closed on 2026-11-01 the same way, with slice 4 audited and reviewed on two axes and attacked by a red team and every material finding fixed under FIX-14 to FIX-19 before the owner of this line approved the round.
 
 AGENTS.md stands in this repo, the canonical template of the program with this repo's annex below its marked line. Pinned formats none. Part of the impatient programming portfolio, in the Gate Truth arc.
 
