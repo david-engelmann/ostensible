@@ -38,10 +38,7 @@ fn write_project(root: &Path, files: &[(&str, &str)]) -> String {
     for (name, text) in files {
         std::fs::write(project.join(name), text).expect("project file writes");
     }
-    project
-        .to_str()
-        .expect("project path is text")
-        .to_string()
+    project.to_str().expect("project path is text").to_string()
 }
 
 fn clean_project(root: &Path) -> String {

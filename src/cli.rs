@@ -169,10 +169,7 @@ fn parse(args: &[OsString]) -> Parsed {
             if project.is_none() {
                 project = Some((PathBuf::from(arg), text.to_string()));
             } else {
-                note_cause(
-                    &mut deferred_cause,
-                    format!("unrecognized argument {text}"),
-                );
+                note_cause(&mut deferred_cause, format!("unrecognized argument {text}"));
             }
             continue;
         }
@@ -187,10 +184,7 @@ fn parse(args: &[OsString]) -> Parsed {
                 .copied()
                 .collect();
             if matched.len() != 1 {
-                note_cause(
-                    &mut deferred_cause,
-                    format!("unrecognized argument {text}"),
-                );
+                note_cause(&mut deferred_cause, format!("unrecognized argument {text}"));
                 continue;
             }
             match matched[0] {
@@ -249,10 +243,7 @@ fn parse(args: &[OsString]) -> Parsed {
                                 _ => {
                                     return refusal(
                                         &deferred_cause,
-                                        format!(
-                                            "argument {}: expected one argument",
-                                            matched[0]
-                                        ),
+                                        format!("argument {}: expected one argument", matched[0]),
                                     );
                                 }
                             }
@@ -284,10 +275,7 @@ fn parse(args: &[OsString]) -> Parsed {
         if text[1..].starts_with('V') {
             return Parsed::Version;
         }
-        note_cause(
-            &mut deferred_cause,
-            format!("unrecognized argument {text}"),
-        );
+        note_cause(&mut deferred_cause, format!("unrecognized argument {text}"));
     }
     if let Some(cause) = deferred_cause {
         return Parsed::Refuse(cause);
