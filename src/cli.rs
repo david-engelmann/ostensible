@@ -1,6 +1,6 @@
 //! The command line door, stated by PORT11. The door reads one
-//! positional project and the flags --json, --timeout and
-//! --python, on the
+//! positional project and the flags --json, --timeout,
+//! --python, --check and --version, on the
 //! acceptance the port's probes recorded for the Python parser
 //! it replaces, a flag abbreviated to a unique prefix, the
 //! equals form for a valued flag, flags standing in any order
@@ -13,7 +13,9 @@
 //! the interpreter resolution across the flag, the project
 //! virtualenv, VIRTUAL_ENV and python3, and the pre-flight
 //! probe that refuses where the chosen interpreter cannot
-//! import pytest.
+//! import pytest. PORT27 adds the version door and the check
+//! flag, and the refusals naming their cause in place of the
+//! one generic line.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -22,9 +24,10 @@ use crate::report::{to_json, to_text};
 use crate::runner::{analyse_project, pytest_importable};
 
 /// The one line every usage refusal prints.
-pub const USAGE: &str = "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] <project>";
+pub const USAGE: &str =
+    "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] <project>";
 
-const HELP: &str = "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] <project>
+const HELP: &str = "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] <project>
 
 Name the tests that no mutation in a fixed panel can turn red.
 
@@ -33,20 +36,46 @@ options:
   --json  print the report as JSON instead of text
   --timeout SECONDS  the timeout in seconds for each single test file run, standing at 30 where no flag gives it
   --python PATH  the interpreter that runs the tests, standing resolved from the project and the environment where no flag gives it
+  --check  exit at one where the report carries a static finding or a decorative candidate and at zero where it carries neither
+  -V, --version  print the version and exit
 ";
 
-const LONG_FLAGS: [&str; 4] = ["--help", "--json", "--timeout", "--python"];
+const LONG_FLAGS: [&str; 6] = [
+    "--help",
+    "--json",
+    "--timeout",
+    "--python",
+    "--check",
+    "--version",
+];
 
 enum Parsed {
     Help,
+    Version,
     Run {
         project: PathBuf,
         project_text: String,
         json: bool,
         timeout: f64,
         python: Option<String>,
+        check: bool,
     },
-    Refuse,
+    Refuse(String),
+}
+
+/// Record the first refusal cause the reading meets, in token
+/// order, as PORT27-3 states. A cause already standing stands.
+fn note_cause(cause: &mut Option<String>, text: String) {
+    if cause.is_none() {
+        *cause = Some(text);
+    }
+}
+
+/// The refusal the parse returns at an immediate refusal point,
+/// naming the cause already standing where one stands and the
+/// point's own cause where none does.
+fn refusal(cause: &Option<String>, own: String) -> Parsed {
+    Parsed::Refuse(cause.clone().unwrap_or(own))
 }
 
 /// A token reads as a negative number, and so as a value or a
@@ -97,7 +126,8 @@ fn parse(args: &[OsString]) -> Parsed {
     let mut json = false;
     let mut timeout: f64 = 30.0;
     let mut python: Option<String> = None;
-    let mut deferred_refusal = false;
+    let mut check = false;
+    let mut deferred_cause: Option<String> = None;
     let mut separated = false;
     let mut index = 0;
     while index < args.len() {
@@ -107,7 +137,10 @@ fn parse(args: &[OsString]) -> Parsed {
             if project.is_none() {
                 project = Some((PathBuf::from(arg), arg.to_string_lossy().into_owned()));
             } else {
-                deferred_refusal = true;
+                note_cause(
+                    &mut deferred_cause,
+                    format!("unrecognized argument {}", arg.to_string_lossy()),
+                );
             }
             continue;
         }
@@ -120,7 +153,10 @@ fn parse(args: &[OsString]) -> Parsed {
                 if project.is_none() {
                     project = Some((PathBuf::from(arg), arg.to_string_lossy().into_owned()));
                 } else {
-                    deferred_refusal = true;
+                    note_cause(
+                        &mut deferred_cause,
+                        format!("unrecognized argument {}", arg.to_string_lossy()),
+                    );
                 }
                 continue;
             }
@@ -133,7 +169,7 @@ fn parse(args: &[OsString]) -> Parsed {
             if project.is_none() {
                 project = Some((PathBuf::from(arg), text.to_string()));
             } else {
-                deferred_refusal = true;
+                note_cause(&mut deferred_cause, format!("unrecognized argument {text}"));
             }
             continue;
         }
@@ -148,28 +184,55 @@ fn parse(args: &[OsString]) -> Parsed {
                 .copied()
                 .collect();
             if matched.len() != 1 {
-                deferred_refusal = true;
+                note_cause(&mut deferred_cause, format!("unrecognized argument {text}"));
                 continue;
             }
             match matched[0] {
                 "--help" => {
-                    if inline.is_some() {
-                        return Parsed::Refuse;
+                    if let Some(value) = inline {
+                        return refusal(
+                            &deferred_cause,
+                            format!("argument --help: ignored explicit argument {value}"),
+                        );
                     }
                     return Parsed::Help;
                 }
+                "--version" => {
+                    if let Some(value) = inline {
+                        return refusal(
+                            &deferred_cause,
+                            format!("argument --version: ignored explicit argument {value}"),
+                        );
+                    }
+                    return Parsed::Version;
+                }
                 "--json" => {
-                    if inline.is_some() {
-                        return Parsed::Refuse;
+                    if let Some(value) = inline {
+                        return refusal(
+                            &deferred_cause,
+                            format!("argument --json: ignored explicit argument {value}"),
+                        );
                     }
                     json = true;
+                }
+                "--check" => {
+                    if let Some(value) = inline {
+                        return refusal(
+                            &deferred_cause,
+                            format!("argument --check: ignored explicit argument {value}"),
+                        );
+                    }
+                    check = true;
                 }
                 _ => {
                     let value = match inline {
                         Some(value) => value,
                         None => {
                             if index >= args.len() {
-                                return Parsed::Refuse;
+                                return refusal(
+                                    &deferred_cause,
+                                    format!("argument {}: expected one argument", matched[0]),
+                                );
                             }
                             let next = &args[index];
                             match next.to_str() {
@@ -177,14 +240,24 @@ fn parse(args: &[OsString]) -> Parsed {
                                     index += 1;
                                     next_text.to_string()
                                 }
-                                _ => return Parsed::Refuse,
+                                _ => {
+                                    return refusal(
+                                        &deferred_cause,
+                                        format!("argument {}: expected one argument", matched[0]),
+                                    );
+                                }
                             }
                         }
                     };
                     if matched[0] == "--timeout" {
                         match read_timeout(&value) {
                             Some(parsed) => timeout = parsed,
-                            None => return Parsed::Refuse,
+                            None => {
+                                return refusal(
+                                    &deferred_cause,
+                                    format!("argument --timeout: invalid float value {value}"),
+                                );
+                            }
                         }
                     } else {
                         python = Some(value);
@@ -194,14 +267,18 @@ fn parse(args: &[OsString]) -> Parsed {
             continue;
         }
         // A single dash token. The help flag fires on its first
-        // letter, as the parser it replaces fires it.
+        // letter, as the parser it replaces fires it, and the
+        // version door fires on its first letter the same way.
         if text[1..].starts_with('h') {
             return Parsed::Help;
         }
-        deferred_refusal = true;
+        if text[1..].starts_with('V') {
+            return Parsed::Version;
+        }
+        note_cause(&mut deferred_cause, format!("unrecognized argument {text}"));
     }
-    if deferred_refusal {
-        return Parsed::Refuse;
+    if let Some(cause) = deferred_cause {
+        return Parsed::Refuse(cause);
     }
     match project {
         Some((project, project_text)) => Parsed::Run {
@@ -210,8 +287,9 @@ fn parse(args: &[OsString]) -> Parsed {
             json,
             timeout,
             python,
+            check,
         },
-        None => Parsed::Refuse,
+        None => Parsed::Refuse("the project argument is required".to_string()),
     }
 }
 
@@ -223,9 +301,13 @@ pub fn run(args: &[OsString]) -> i32 {
             print!("{HELP}");
             0
         }
-        Parsed::Refuse => {
+        Parsed::Version => {
+            println!("ostensible {}", env!("CARGO_PKG_VERSION"));
+            0
+        }
+        Parsed::Refuse(cause) => {
             eprintln!("{USAGE}");
-            eprintln!("ostensible: error: the arguments could not be read");
+            eprintln!("ostensible: error: {cause}");
             2
         }
         Parsed::Run {
@@ -234,6 +316,7 @@ pub fn run(args: &[OsString]) -> i32 {
             json,
             timeout,
             python,
+            check,
         } => {
             if !project.is_dir() {
                 eprintln!("project directory not found - {project_text}");
@@ -254,7 +337,17 @@ pub fn run(args: &[OsString]) -> i32 {
                     } else {
                         print!("{}", to_text(&analysis));
                     }
-                    0
+                    if check
+                        && (!analysis.static_findings.is_empty()
+                            || analysis
+                                .verdicts
+                                .iter()
+                                .any(|verdict| verdict.status() == "decorative_candidate"))
+                    {
+                        1
+                    } else {
+                        0
+                    }
                 }
                 Err(error) => {
                     eprintln!("{}", error.message);
