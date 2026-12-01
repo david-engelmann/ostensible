@@ -18,4 +18,4 @@ Ostensible itself never modifies `<project>` in place. Static scanning reads sou
 
 ## Can I run Ostensible on untrusted code safely?
 
-Static scanning parses Python syntax in pure Rust without executing any Python code. Dynamic evaluation runs `python3 -m pytest` on the target repository, which executes the target's test suite and imports as your OS user, so run dynamic evaluation on untrusted code inside an isolated container or VM.
+Static scanning parses Python syntax in pure Rust without executing any Python code. Dynamic evaluation runs `pytest` on the target repository under the chosen interpreter (`--python`, the project `.venv`, the active `VIRTUAL_ENV`, or `python3` on `PATH`), which executes the target's test suite and imports as your OS user, so run dynamic evaluation on untrusted code inside an isolated container or VM.

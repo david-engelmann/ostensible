@@ -24,22 +24,29 @@ Pin a specific release tag that carries release archives by setting `OSTENSIBLE_
 
 ## Preparing Your Python Environment
 
-Ostensible invokes `python3 -m pytest -q -p no:cacheprovider` inside temporary scratch copies of the target project, resolving `python3` from `PATH`. Before running `ostensible` against a repository that manages dependencies in a virtual environment (`uv`, `venv`, `poetry`, or `conda`), activate that environment or place its `bin` directory first on `PATH`.
+Ostensible runs `<interpreter> -m pytest -q -p no:cacheprovider` inside temporary scratch copies of the target project. The interpreter is chosen in this order, and a choice whose interpreter file does not exist falls through to the next.
+
+1. The path given by `--python PATH`, used exactly as named.
+2. The project's own virtual environment, `<project>/.venv/bin/python3` (`<project>\.venv\Scripts\python.exe` on Windows).
+3. The active virtual environment named by a non-empty `VIRTUAL_ENV`, at `bin/python3` under it (`Scripts\python.exe` on Windows).
+4. `python3` on `PATH`.
+
+Before any analysis, ostensible runs the chosen interpreter once with `-c "import pytest"`. If that run cannot start or exits non-zero, it prints `pytest is not available to the chosen interpreter - <interpreter>` to standard error and exits `2` without analysing anything.
 
 ```sh
-PATH="/path/to/project/.venv/bin:$PATH" ostensible /path/to/project
+ostensible --python /path/to/project/.venv/bin/python3 /path/to/project
 ```
 
 Make sure `pytest` imports the code under test from each temporary scratch copy rather than from an editable install (`pip install -e .`) pointing back at your original checkout directory, or every mutant in the scratch copy will go unexecuted and appear to survive. Install third-party test dependencies without editable-installing the target package itself, and for `src/`-layout repositories configure `pythonpath = ["src"]` inside `pyproject.toml` (or `pythonpath = src` inside `pytest.ini`), which `pytest 9.1.1` resolves relative to each scratch copy's `rootdir`, unlike an absolute `PYTHONPATH`.
 
-On Windows, Python virtual environments under `.venv\Scripts` frequently create `python.exe` without a `python3.exe` alias. Because `ostensible` invokes `python3`, copy or link `python.exe` to `python3.exe` inside `.venv\Scripts` and prepend `.venv\Scripts` to `PATH` so Windows does not fall through to the Microsoft Store `python3.exe` stub.
+On Windows, a project `.venv` or an active `VIRTUAL_ENV` is found through `Scripts\python.exe`, so no `python3.exe` alias is needed. Only the last fallback runs `python3` from `PATH`, which on a machine without Python can reach the Microsoft Store `python3.exe` stub, so pass `--python` when no virtual environment is present.
 
-If the `python3` on `PATH` lacks `pytest`, every baseline run exits non-zero without timing out and test functions report `baseline_failed` rather than being evaluated against mutants. Keep virtual environments inside dotted directories (`.venv` rather than `venv`) and clone target projects outside hidden dot-prefixed parent folders so source discovery walks your project cleanly while ignoring site-packages.
+Test discovery and the scratch copies skip the directories `.venv`, `venv`, `env`, `.tox`, `.nox`, `.mypy_cache`, `.ruff_cache`, `node_modules`, `build`, `dist`, and `site-packages`, so an in-project virtual environment under any of those names is never scanned or copied. Clone target projects outside hidden dot-prefixed parent folders so source discovery walks your project cleanly.
 
 ## Command Line Interface
 
 ```
-ostensible [-h | --help] [--json] [--timeout SECONDS] <project>
+usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] <project>
 ```
 
 Options
@@ -47,12 +54,16 @@ Options
 - `-h`, `--help` Print the help summary to standard output and exit `0`.
 - `--json` Print the `cantfail-report/3` JSON document to standard output instead of the human-readable text report.
 - `--timeout SECONDS` Per-invocation timeout in seconds for each baseline or mutant `pytest` run (default `30`). Accepts integer or floating-point values.
+- `--python PATH` The interpreter that runs every `pytest` run. Without it the interpreter is resolved as described in the previous section.
+- `--check` Print the report unchanged, then exit `1` if it carries at least one static finding or at least one test file verdict of `decorative_candidate`, and `0` if it carries neither.
+- `-V`, `--version` Print `ostensible` and the version on one line and exit `0`.
 - `<project>` Path to the Python project directory to analyse.
 
 Exit codes
 
-- `0` Analysis completed (or `--help` printed). Inspect `static_findings` and `verdicts` in the output to enforce policy in CI.
-- `2` Usage error, missing project directory, unreadable file, or unparseable Python source.
+- `0` Analysis completed (or `--help` or `--version` printed). Without `--check`, inspect `static_findings` and `verdicts` in the output to enforce policy in CI.
+- `1` Under `--check` only, the report carries a static finding or a `decorative_candidate` file verdict.
+- `2` Usage error (the error line names the offending argument), missing project directory, an interpreter that cannot import `pytest`, unreadable file, or unparseable Python source.
 
 ## How Ostensible Evaluates a Suite
 
@@ -155,3 +166,5 @@ jobs:
               sys.exit(1)
           PY
 ```
+
+The Python step also fails on a `decorative_candidate` function inside a mixed test file. To gate only on static findings and whole-file `decorative_candidate` verdicts, replace both commands in that step with `ostensible --check .`, which exits `1` on either. Because `.venv` sits in the project root, ostensible resolves `.venv/bin/python3` on its own, so the `PATH` prefix is optional.
