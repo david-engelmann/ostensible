@@ -105,3 +105,38 @@ fn test_the_status_section_names_the_format_and_carries_no_403() {
         "the Status section carries none of the 2026-10-31 text"
     );
 }
+
+#[test]
+fn test_the_cli_reference_states_the_check_exit_rule() {
+    let text = readme();
+    let reference = section(&text, "## CLI Reference");
+    assert!(
+        reference.contains(
+            "exits at one where the report carries a static finding or a decorative candidate"
+        ),
+        "the CLI Reference states the check exit rule"
+    );
+}
+
+#[test]
+fn test_the_how_it_works_states_the_decorative_and_empty_readings() {
+    let text = readme();
+    let how = section(&text, "## How It Works");
+    assert!(
+        how.contains("is named a decorative candidate"),
+        "How It Works states the decorative reading"
+    );
+    assert!(
+        how.contains("reads as having no applicable mutants"),
+        "How It Works states the empty reading"
+    );
+}
+
+#[test]
+fn test_the_schema_section_names_the_field_sets() {
+    let text = readme();
+    let schema = section(&text, "## Schema");
+    for field_set in ["static findings", "verdicts", "collection settings"] {
+        assert!(schema.contains(field_set), "the Schema section names {field_set}");
+    }
+}
