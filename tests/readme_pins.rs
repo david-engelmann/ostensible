@@ -64,10 +64,7 @@ fn test_the_cli_reference_names_every_flag() {
         "--version",
         "-V",
     ] {
-        assert!(
-            reference.contains(flag),
-            "the CLI Reference names {flag}"
-        );
+        assert!(reference.contains(flag), "the CLI Reference names {flag}");
     }
 }
 
