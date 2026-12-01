@@ -137,6 +137,9 @@ fn test_the_schema_section_names_the_field_sets() {
     let text = readme();
     let schema = section(&text, "## Schema");
     for field_set in ["static findings", "verdicts", "collection settings"] {
-        assert!(schema.contains(field_set), "the Schema section names {field_set}");
+        assert!(
+            schema.contains(field_set),
+            "the Schema section names {field_set}"
+        );
     }
 }
