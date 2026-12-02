@@ -6,14 +6,23 @@
 //! the Python machinery fills its own. PORT26 states the
 //! excluded trees in discovery and in the scratch copy, the
 //! preserved symlinks of the copy, and the pre-flight probe the
-//! door runs over the chosen interpreter.
+//! door runs over the chosen interpreter. PORT29 states the
+//! batched runs, one pytest run over a whole test file for its
+//! baseline and one for each of its mutants with the per item
+//! outcomes read from the run's JUnit report, the worker threads
+//! the independent runs stand across, and the progress lines the
+//! runner prints to the error stream where it is a terminal.
 
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use crate::model::{aggregate_outcomes, Analysis, FileVerdict, FunctionVerdict, MutantOutcome};
+use crate::model::{
+    aggregate_outcomes, Analysis, FileVerdict, FunctionVerdict, Mutant, MutantOutcome,
+};
 use crate::mutations::generate_mutants;
 use crate::pyscan::scan_file;
 use crate::pyselect::{has_unselected_test_shapes, selectable_test_items};
@@ -412,49 +421,385 @@ fn run_pytest(
     }
 }
 
-fn whole_file_outcomes(
+/// The progress lines of PORT29-5. The runner counts the
+/// completed baseline readings and the completed mutant
+/// readings of the analysis and prints one line per reading to
+/// the error stream where that stream is a terminal, and
+/// nothing where it is not.
+struct Progress {
+    enabled: bool,
+    files: usize,
+    baselines_done: AtomicUsize,
+    mutant_total: AtomicUsize,
+    mutants_done: AtomicUsize,
+}
+
+impl Progress {
+    fn new(files: usize) -> Progress {
+        Progress {
+            enabled: std::io::stderr().is_terminal(),
+            files,
+            baselines_done: AtomicUsize::new(0),
+            mutant_total: AtomicUsize::new(0),
+            mutants_done: AtomicUsize::new(0),
+        }
+    }
+
+    fn baseline_done(&self) {
+        let done = self.baselines_done.fetch_add(1, Ordering::SeqCst) + 1;
+        if self.enabled {
+            eprintln!("ostensible: baseline {done} of {}", self.files);
+        }
+    }
+
+    fn set_mutant_total(&self, total: usize) {
+        self.mutant_total.store(total, Ordering::SeqCst);
+    }
+
+    fn mutant_done(&self) {
+        let done = self.mutants_done.fetch_add(1, Ordering::SeqCst) + 1;
+        if self.enabled {
+            eprintln!(
+                "ostensible: mutants {done} of {}",
+                self.mutant_total.load(Ordering::SeqCst)
+            );
+        }
+    }
+}
+
+/// Run the indexed units across at most the named number of
+/// worker threads, returning every unit's value in the units'
+/// own order. One worker runs every unit in order with no
+/// thread standing over it.
+fn run_units<T, F>(jobs: usize, count: usize, work: F) -> Vec<T>
+where
+    T: Send,
+    F: Fn(usize) -> T + Sync,
+{
+    if jobs <= 1 || count <= 1 {
+        return (0..count).map(work).collect();
+    }
+    let slots: Mutex<Vec<Option<T>>> = Mutex::new((0..count).map(|_| None).collect());
+    let ticket = AtomicUsize::new(0);
+    let workers = jobs.min(count);
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| loop {
+                let index = ticket.fetch_add(1, Ordering::SeqCst);
+                if index >= count {
+                    break;
+                }
+                let value = work(index);
+                slots.lock().expect("the unit slots stand")[index] = Some(value);
+            });
+        }
+    });
+    slots
+        .into_inner()
+        .expect("the unit slots stand")
+        .into_iter()
+        .map(|slot| slot.expect("every unit ran"))
+        .collect()
+}
+
+/// Decode the entity spellings of an XML attribute value in
+/// one pass, so a decoded spelling is never decoded twice.
+fn decode_entities(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + 1..];
+        let Some(end) = after.find(';') else {
+            out.push('&');
+            rest = after;
+            continue;
+        };
+        let decoded = match &after[..end] {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" => Some('\''),
+            _ => None,
+        };
+        match decoded {
+            Some(ch) => {
+                out.push(ch);
+                rest = &after[end + 1..];
+            }
+            None => {
+                out.push('&');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn xml_attribute(tag: &str, name: &str) -> Option<String> {
+    let needle = format!(" {name}=\"");
+    let start = tag.find(&needle)? + needle.len();
+    let end = tag[start..].find('"')? + start;
+    Some(decode_entities(&tag[start..end]))
+}
+
+/// The collected cases of a batched run's JUnit report, each
+/// standing as its class name, its case name, and whether the
+/// case failed or errored, under the readings PORT29-1 states.
+fn collected_cases(report: &str) -> Vec<(String, String, bool)> {
+    let mut cases = Vec::new();
+    let mut rest = report;
+    while let Some(at) = rest.find("<testcase") {
+        let after = &rest[at..];
+        let Some(close) = after.find('>') else { break };
+        let tag = &after[..close];
+        let mut advance = close + 1;
+        let mut failed = false;
+        if !tag.ends_with('/') {
+            if let Some(end) = after[close + 1..].find("</testcase>") {
+                let body = &after[close + 1..close + 1 + end];
+                failed = body.contains("<failure") || body.contains("<error");
+                advance = close + 1 + end + "</testcase>".len();
+            }
+        }
+        if let (Some(classname), Some(name)) =
+            (xml_attribute(tag, "classname"), xml_attribute(tag, "name"))
+        {
+            cases.push((classname, name, failed));
+        }
+        rest = &after[advance..];
+    }
+    cases
+}
+
+/// One item's outcome from the cases of its file's batched
+/// run. A case carrying a failure or an error reads failed, a
+/// parametrized item reads over all its cases together, and
+/// an item carrying no case reads failed, as PORT29-1 states.
+fn item_outcome(cases: &[(String, String, bool)], module: &str, item: &str) -> RunOutcome {
+    let (class, leaf) = match item.rsplit_once("::") {
+        Some((class, leaf)) => (Some(class), leaf),
+        None => (None, item),
+    };
+    let wanted = match class {
+        Some(class) => format!("{module}.{class}"),
+        None => module.to_string(),
+    };
+    let mut matched = false;
+    for (classname, name, failed) in cases {
+        if *classname != wanted {
+            continue;
+        }
+        let is_case = name == leaf
+            || name
+                .strip_prefix(leaf)
+                .map(|rest| rest.starts_with('['))
+                .unwrap_or(false);
+        if is_case {
+            matched = true;
+            if *failed {
+                return RunOutcome::Failed;
+            }
+        }
+    }
+    if matched {
+        RunOutcome::Passed
+    } else {
+        RunOutcome::Failed
+    }
+}
+
+/// The batched run of PORT29-1 and PORT29-2. One pytest run
+/// over the whole test file in its scratch copy, the JUnit
+/// report written beside the copy, and one outcome per item
+/// read from the report. The deadline stands at the timeout
+/// multiplied by the number of items the run carries, and a
+/// run that meets it reads timed out against every item.
+fn run_batched(
     interpreter: &Path,
-    project: &Path,
-    test_file: &Path,
-    sources: &[PathBuf],
+    project_copy: &Path,
+    report_file: &Path,
+    relative_test: &Path,
     timeout: Duration,
-    governing_file: Option<&Path>,
-) -> Result<(bool, Vec<MutantOutcome>, bool)> {
-    let relative_test = test_file.strip_prefix(project).unwrap_or(test_file);
-    let (scratch, copy) = copy_project(project, governing_file)?;
-    let baseline = run_pytest(interpreter, &copy, relative_test, timeout, None);
-    let _ = std::fs::remove_dir_all(&scratch);
-    let baseline = baseline?;
-    if baseline == RunOutcome::Empty {
-        return Ok((false, Vec::new(), true));
+    items: &[String],
+) -> Result<Vec<RunOutcome>> {
+    let mut target = relative_posix(relative_test, Path::new(""));
+    if target.is_empty() {
+        target = relative_test.to_string_lossy().into_owned();
     }
-    if baseline != RunOutcome::Passed {
-        return Ok((false, Vec::new(), false));
+    let report_arg = format!("--junitxml={}", report_file.to_string_lossy());
+    let mut child = Command::new(interpreter)
+        .args([
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            &report_arg,
+            &target,
+        ])
+        .current_dir(project_copy)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| RunnerError::new("the pytest run could not be started"))?;
+    let scaled = timeout
+        .checked_mul(items.len().max(1) as u32)
+        .unwrap_or(timeout);
+    let deadline = Instant::now() + scaled;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Ok(vec![RunOutcome::Timeout; items.len()]);
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err(_) => return Err(RunnerError::new("the pytest run could not be read")),
+        }
     }
-    let mut outcomes: Vec<MutantOutcome> = Vec::new();
+    let report = match std::fs::read_to_string(report_file) {
+        Ok(text) => text,
+        Err(_) => return Ok(vec![RunOutcome::Failed; items.len()]),
+    };
+    let cases = collected_cases(&report);
+    if cases.is_empty() {
+        return Ok(vec![RunOutcome::Failed; items.len()]);
+    }
+    let module = target
+        .strip_suffix(".py")
+        .unwrap_or(&target)
+        .replace('/', ".");
+    Ok(items
+        .iter()
+        .map(|item| item_outcome(&cases, &module, item))
+        .collect())
+}
+
+/// One mutant a unit of the analysis runs, standing with the
+/// source it rewrites and the spelling its outcomes carry.
+struct MutantJob {
+    relative_source: PathBuf,
+    source_path: String,
+    mutant: Mutant,
+}
+
+/// The mutants of one test file over its paired sources, in
+/// the standing order of the sources and of the generation.
+fn file_mutants(test_file: &Path, sources: &[PathBuf], project: &Path) -> Result<Vec<MutantJob>> {
+    let mut jobs = Vec::new();
     for source_file in paired_sources(test_file, sources) {
         let relative_source = source_file.strip_prefix(project).unwrap_or(&source_file);
         let text = read_text(&source_file)?;
-        let mutants =
+        let generated =
             generate_mutants(&text).map_err(|refusal| RunnerError::new(&refusal.message))?;
-        for mutant in mutants {
-            let (scratch, copy) = copy_project(project, governing_file)?;
-            let written = (|| -> Result<RunOutcome> {
-                let target = copy.join(relative_source);
-                write_mutant(&target, &mutant.source)?;
-                run_pytest(interpreter, &copy, relative_test, timeout, None)
-            })();
-            let _ = std::fs::remove_dir_all(&scratch);
-            let outcome = written?;
-            outcomes.push(MutantOutcome {
+        for mutant in generated {
+            jobs.push(MutantJob {
+                relative_source: relative_source.to_path_buf(),
                 source_path: relative_posix(relative_source, Path::new("")),
                 mutant,
-                killed: outcome == RunOutcome::Failed,
-                timed_out: outcome == RunOutcome::Timeout,
             });
         }
     }
-    Ok((true, outcomes, false))
+    Ok(jobs)
+}
+
+/// The baseline reading of one test file, the per item
+/// outcomes of its batched run where the file carries
+/// selectable items, and the whole file outcome where it
+/// carries none.
+enum Baseline {
+    Items(Vec<RunOutcome>),
+    Whole(RunOutcome),
+}
+
+/// One mutant reading of one test file, under the same two
+/// shapes as its baseline.
+enum MutantRun {
+    Items(Vec<RunOutcome>),
+    Whole(RunOutcome),
+}
+
+/// The standing facts every unit of an analysis runs under,
+/// the project and its governing file, the timeout, the
+/// interpreter, and the progress the units report into.
+struct UnitContext<'a> {
+    project: &'a Path,
+    governing_file: Option<&'a Path>,
+    timeout: Duration,
+    interpreter: &'a Path,
+    progress: &'a Progress,
+}
+
+fn baseline_unit(context: &UnitContext, test_file: &Path, items: &[String]) -> Result<Baseline> {
+    let relative_test = test_file.strip_prefix(context.project).unwrap_or(test_file);
+    let (scratch, copy) = copy_project(context.project, context.governing_file)?;
+    let outcome = if items.is_empty() {
+        run_pytest(
+            context.interpreter,
+            &copy,
+            relative_test,
+            context.timeout,
+            None,
+        )
+        .map(Baseline::Whole)
+    } else {
+        let report = scratch.join("outcomes.xml");
+        run_batched(
+            context.interpreter,
+            &copy,
+            &report,
+            relative_test,
+            context.timeout,
+            items,
+        )
+        .map(Baseline::Items)
+    };
+    let _ = std::fs::remove_dir_all(&scratch);
+    context.progress.baseline_done();
+    outcome
+}
+
+fn mutant_unit(
+    context: &UnitContext,
+    test_file: &Path,
+    items: &[String],
+    job: &MutantJob,
+) -> Result<MutantRun> {
+    let relative_test = test_file.strip_prefix(context.project).unwrap_or(test_file);
+    let (scratch, copy) = copy_project(context.project, context.governing_file)?;
+    let outcome = (|| -> Result<MutantRun> {
+        write_mutant(&copy.join(&job.relative_source), &job.mutant.source)?;
+        if items.is_empty() {
+            run_pytest(
+                context.interpreter,
+                &copy,
+                relative_test,
+                context.timeout,
+                None,
+            )
+            .map(MutantRun::Whole)
+        } else {
+            let report = scratch.join("outcomes.xml");
+            run_batched(
+                context.interpreter,
+                &copy,
+                &report,
+                relative_test,
+                context.timeout,
+                items,
+            )
+            .map(MutantRun::Items)
+        }
+    })();
+    let _ = std::fs::remove_dir_all(&scratch);
+    context.progress.mutant_done();
+    outcome
 }
 
 /// Analyse one project directory and return the full analysis,
@@ -464,6 +809,21 @@ pub fn analyse_project(
     timeout_seconds: f64,
     interpreter: &Path,
 ) -> Result<Analysis> {
+    analyse_project_with_jobs(project, timeout_seconds, interpreter, 1)
+}
+
+/// Analyse one project directory across at most the named
+/// number of worker threads, the surface PORT29-4 states
+/// beside analyse_project, which stands as its one worker
+/// reading. A worker count of zero reads as one, and the
+/// assembled analysis stands identical at every count.
+pub fn analyse_project_with_jobs(
+    project: &Path,
+    timeout_seconds: f64,
+    interpreter: &Path,
+    jobs: usize,
+) -> Result<Analysis> {
+    let jobs = jobs.max(1);
     let project = std::fs::canonicalize(project)
         .map_err(|_| RunnerError::new("the project could not be read"))?;
     let timeout = Duration::from_secs_f64(timeout_seconds.max(0.0));
@@ -494,109 +854,159 @@ pub fn analyse_project(
         static_findings.extend(findings);
     }
 
-    let mut verdicts: Vec<FileVerdict> = Vec::new();
+    let mut prepared: Vec<(String, Vec<String>)> = Vec::new();
     for test_file in &test_files {
-        let relative_test = test_file.strip_prefix(&project).unwrap_or(test_file);
         let source_text = read_text(test_file)?;
         let items = selectable_test_items(&source_text, Some(&settings))
             .map_err(|refusal| RunnerError::new(&refusal.message))?;
-        if items.is_empty() {
-            let (whole_ok, whole_outcomes, no_tests) = whole_file_outcomes(
-                interpreter,
-                &project,
-                test_file,
-                &sources,
-                timeout,
-                governing_file.as_deref(),
-            )?;
-            verdicts.push(FileVerdict {
-                path: relative_posix(relative_test, Path::new("")),
-                test_functions: Vec::new(),
-                baseline_ok: whole_ok,
-                outcomes: whole_outcomes,
-                functions: Vec::new(),
-                whole_file: true,
-                no_tests,
-                partial_selection: false,
-            });
-            continue;
+        prepared.push((source_text, items));
+    }
+
+    let progress = Progress::new(test_files.len());
+    let context = UnitContext {
+        project: &project,
+        governing_file: governing_file.as_deref(),
+        timeout,
+        interpreter,
+        progress: &progress,
+    };
+    let baselines = run_units(jobs, test_files.len(), |index| {
+        baseline_unit(&context, &test_files[index], &prepared[index].1)
+    });
+    let mut baselines: Vec<Baseline> = {
+        let mut taken = Vec::new();
+        for baseline in baselines {
+            taken.push(baseline?);
         }
-        let mut function_verdicts: Vec<FunctionVerdict> = Vec::new();
-        let (scratch, copy) = copy_project(&project, governing_file.as_deref())?;
-        let baselines = (|| -> Result<()> {
-            for name in &items {
-                let baseline = run_pytest(interpreter, &copy, relative_test, timeout, Some(name))?;
-                function_verdicts.push(FunctionVerdict {
-                    name: name.clone(),
-                    baseline_ok: baseline == RunOutcome::Passed,
-                    outcomes: Vec::new(),
-                    baseline_timed_out: baseline == RunOutcome::Timeout,
+        taken
+    };
+
+    let mut mutants_per_file: Vec<Vec<MutantJob>> = Vec::new();
+    let mut units: Vec<(usize, usize)> = Vec::new();
+    for (index, baseline) in baselines.iter().enumerate() {
+        let runs = match baseline {
+            Baseline::Items(outcomes) => outcomes.contains(&RunOutcome::Passed),
+            Baseline::Whole(outcome) => *outcome == RunOutcome::Passed,
+        };
+        let jobs_for_file = if runs {
+            file_mutants(&test_files[index], &sources, &project)?
+        } else {
+            Vec::new()
+        };
+        for mutant_index in 0..jobs_for_file.len() {
+            units.push((index, mutant_index));
+        }
+        mutants_per_file.push(jobs_for_file);
+    }
+    progress.set_mutant_total(units.len());
+    let unit_runs = run_units(jobs, units.len(), |unit| {
+        let (index, mutant_index) = units[unit];
+        mutant_unit(
+            &context,
+            &test_files[index],
+            &prepared[index].1,
+            &mutants_per_file[index][mutant_index],
+        )
+    });
+    let mut unit_runs: Vec<Option<MutantRun>> = {
+        let mut taken = Vec::new();
+        for run in unit_runs {
+            taken.push(Some(run?));
+        }
+        taken
+    };
+    let mut unit_of: Vec<Vec<Option<usize>>> = mutants_per_file
+        .iter()
+        .map(|jobs_for_file| vec![None; jobs_for_file.len()])
+        .collect();
+    for (slot, (index, mutant_index)) in units.iter().enumerate() {
+        unit_of[*index][*mutant_index] = Some(slot);
+    }
+
+    let mut verdicts: Vec<FileVerdict> = Vec::new();
+    for (index, test_file) in test_files.iter().enumerate() {
+        let relative_test = test_file.strip_prefix(&project).unwrap_or(test_file);
+        let (source_text, items) = &prepared[index];
+        let baseline = std::mem::replace(&mut baselines[index], Baseline::Whole(RunOutcome::Empty));
+        match baseline {
+            Baseline::Whole(whole) => {
+                let (baseline_ok, no_tests) = match whole {
+                    RunOutcome::Empty => (false, true),
+                    RunOutcome::Passed => (true, false),
+                    _ => (false, false),
+                };
+                let mut outcomes: Vec<MutantOutcome> = Vec::new();
+                if whole == RunOutcome::Passed {
+                    for (mutant_index, job) in mutants_per_file[index].iter().enumerate() {
+                        let slot = unit_of[index][mutant_index].expect("the unit stands");
+                        let run = unit_runs[slot].take().expect("the unit ran");
+                        if let MutantRun::Whole(outcome) = run {
+                            outcomes.push(MutantOutcome {
+                                source_path: job.source_path.clone(),
+                                mutant: job.mutant.clone(),
+                                killed: outcome == RunOutcome::Failed,
+                                timed_out: outcome == RunOutcome::Timeout,
+                            });
+                        }
+                    }
+                }
+                verdicts.push(FileVerdict {
+                    path: relative_posix(relative_test, Path::new("")),
+                    test_functions: Vec::new(),
+                    baseline_ok,
+                    outcomes,
+                    functions: Vec::new(),
+                    whole_file: true,
+                    no_tests,
+                    partial_selection: false,
                 });
             }
-            Ok(())
-        })();
-        let _ = std::fs::remove_dir_all(&scratch);
-        baselines?;
-
-        let judged_any = function_verdicts.iter().any(|item| item.baseline_ok);
-        if judged_any {
-            let mut mutants: Vec<(PathBuf, crate::model::Mutant)> = Vec::new();
-            for source_file in paired_sources(test_file, &sources) {
-                let relative_source = source_file.strip_prefix(&project).unwrap_or(&source_file);
-                let text = read_text(&source_file)?;
-                let generated = generate_mutants(&text)
-                    .map_err(|refusal| RunnerError::new(&refusal.message))?;
-                for mutant in generated {
-                    mutants.push((relative_source.to_path_buf(), mutant));
-                }
-            }
-            for (relative_source, mutant) in &mutants {
-                let (scratch, copy) = copy_project(&project, governing_file.as_deref())?;
-                let runs = (|| -> Result<Vec<(usize, RunOutcome)>> {
-                    let target = copy.join(relative_source);
-                    write_mutant(&target, &mutant.source)?;
-                    let mut done = Vec::new();
-                    for (index, function) in function_verdicts.iter().enumerate() {
-                        if !function.baseline_ok {
-                            continue;
+            Baseline::Items(base_outcomes) => {
+                let mut function_verdicts: Vec<FunctionVerdict> = items
+                    .iter()
+                    .zip(base_outcomes.iter())
+                    .map(|(name, outcome)| FunctionVerdict {
+                        name: name.clone(),
+                        baseline_ok: *outcome == RunOutcome::Passed,
+                        outcomes: Vec::new(),
+                        baseline_timed_out: *outcome == RunOutcome::Timeout,
+                    })
+                    .collect();
+                for (mutant_index, job) in mutants_per_file[index].iter().enumerate() {
+                    let slot = unit_of[index][mutant_index].expect("the unit stands");
+                    let run = unit_runs[slot].take().expect("the unit ran");
+                    if let MutantRun::Items(outcomes) = run {
+                        for (function_index, function) in function_verdicts.iter_mut().enumerate() {
+                            if !function.baseline_ok {
+                                continue;
+                            }
+                            let outcome = outcomes[function_index];
+                            function.outcomes.push(MutantOutcome {
+                                source_path: job.source_path.clone(),
+                                mutant: job.mutant.clone(),
+                                killed: outcome == RunOutcome::Failed,
+                                timed_out: outcome == RunOutcome::Timeout,
+                            });
                         }
-                        let outcome = run_pytest(
-                            interpreter,
-                            &copy,
-                            relative_test,
-                            timeout,
-                            Some(&function.name),
-                        )?;
-                        done.push((index, outcome));
                     }
-                    Ok(done)
-                })();
-                let _ = std::fs::remove_dir_all(&scratch);
-                for (index, outcome) in runs? {
-                    function_verdicts[index].outcomes.push(MutantOutcome {
-                        source_path: relative_posix(relative_source, Path::new("")),
-                        mutant: mutant.clone(),
-                        killed: outcome == RunOutcome::Failed,
-                        timed_out: outcome == RunOutcome::Timeout,
-                    });
                 }
+                let baseline_ok = function_verdicts.iter().any(|item| item.baseline_ok);
+                let outcomes = aggregate_outcomes(&function_verdicts);
+                let partial_selection =
+                    has_unselected_test_shapes(source_text, items, Some(&settings))
+                        .map_err(|refusal| RunnerError::new(&refusal.message))?;
+                verdicts.push(FileVerdict {
+                    path: relative_posix(relative_test, Path::new("")),
+                    test_functions: items.clone(),
+                    baseline_ok,
+                    outcomes,
+                    functions: function_verdicts,
+                    whole_file: false,
+                    no_tests: false,
+                    partial_selection,
+                });
             }
         }
-
-        let baseline_ok = function_verdicts.iter().any(|item| item.baseline_ok);
-        let outcomes = aggregate_outcomes(&function_verdicts);
-        let partial_selection = has_unselected_test_shapes(&source_text, &items, Some(&settings))
-            .map_err(|refusal| RunnerError::new(&refusal.message))?;
-        verdicts.push(FileVerdict {
-            path: relative_posix(relative_test, Path::new("")),
-            test_functions: items,
-            baseline_ok,
-            outcomes,
-            functions: function_verdicts,
-            whole_file: false,
-            no_tests: false,
-            partial_selection,
-        });
     }
 
     Ok(Analysis {

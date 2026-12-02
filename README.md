@@ -135,7 +135,7 @@ A surviving mutant is evidence about this fixed panel only. It does not prove a 
 ## Running it
 
 ```
-usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] <project>
+usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] <project>
 ```
 
 The report prints as text, or as JSON under `--json`. Under `--check` the run exits at one where the report carries a static finding or a decorative candidate and at zero where it carries neither. The timeout bounds each single test file run and stands at 30 seconds where no flag gives it. Every run the tool makes is a `pytest` run under the interpreter named by `--python`, or resolved in order from `<project>/.venv`, then `VIRTUAL_ENV`, then `python3` on `PATH`. Virtual environment, build, cache, and `node_modules` trees are left out of test discovery and the scratch copies. The test naming settings are read from the one config source `pytest` itself would use.
@@ -143,7 +143,7 @@ The report prints as text, or as JSON under `--json`. Under `--check` the run ex
 ## CLI Reference
 
 ```
-usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] <project>
+usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] <project>
 ```
 
 - `-h, --help` shows the help text and exits at zero.
@@ -152,6 +152,7 @@ usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--vers
 - `--python PATH` names the interpreter that runs the tests, standing resolved from the project and the environment where no flag gives it.
 - `--check` exits at one where the report carries a static finding or a decorative candidate and at zero where it carries neither.
 - `-V, --version` prints the version and exits at zero.
+- `--jobs N` runs the independent runs of the analysis across N worker threads, standing at one where no flag gives it.
 
 A usage refusal prints the usage line and the refusal's named cause to stderr and exits at two. A project directory that does not stand, and an interpreter that cannot import pytest, also refuse at two with their cause named on stderr.
 

@@ -1,6 +1,6 @@
 //! The command line door, stated by PORT11. The door reads one
 //! positional project and the flags --json, --timeout,
-//! --python, --check and --version, on the
+//! --python, --check, --version and --jobs, on the
 //! acceptance the port's probes recorded for the Python parser
 //! it replaces, a flag abbreviated to a unique prefix, the
 //! equals form for a valued flag, flags standing in any order
@@ -15,19 +15,21 @@
 //! probe that refuses where the chosen interpreter cannot
 //! import pytest. PORT27 adds the version door and the check
 //! flag, and the refusals naming their cause in place of the
-//! one generic line.
+//! one generic line. PORT29 adds the jobs flag, its value
+//! reading as a positive integer alone and its refusals naming
+//! their cause in the same form.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use crate::report::{to_json, to_text};
-use crate::runner::{analyse_project, pytest_importable};
+use crate::runner::{analyse_project_with_jobs, pytest_importable};
 
 /// The one line every usage refusal prints.
 pub const USAGE: &str =
-    "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] <project>";
+    "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] <project>";
 
-const HELP: &str = "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] <project>
+const HELP: &str = "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] <project>
 
 Name the tests that no mutation in a fixed panel can turn red.
 
@@ -38,15 +40,17 @@ options:
   --python PATH  the interpreter that runs the tests, standing resolved from the project and the environment where no flag gives it
   --check  exit at one where the report carries a static finding or a decorative candidate and at zero where it carries neither
   -V, --version  print the version and exit
+  --jobs N  run the independent runs of the analysis across N worker threads, standing at one where no flag gives it
 ";
 
-const LONG_FLAGS: [&str; 6] = [
+const LONG_FLAGS: [&str; 7] = [
     "--help",
     "--json",
     "--timeout",
     "--python",
     "--check",
     "--version",
+    "--jobs",
 ];
 
 enum Parsed {
@@ -59,6 +63,7 @@ enum Parsed {
         timeout: f64,
         python: Option<String>,
         check: bool,
+        jobs: usize,
     },
     Refuse(String),
 }
@@ -121,12 +126,26 @@ fn read_timeout(text: &str) -> Option<f64> {
     cleaned.parse::<f64>().ok()
 }
 
+/// Read a jobs value as a positive integer alone, in decimal
+/// digits. Any other spelling, and the zero value, reads as
+/// no value.
+fn read_jobs(text: &str) -> Option<usize> {
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    match text.parse::<usize>() {
+        Ok(value) if value > 0 => Some(value),
+        _ => None,
+    }
+}
+
 fn parse(args: &[OsString]) -> Parsed {
     let mut project: Option<(PathBuf, String)> = None;
     let mut json = false;
     let mut timeout: f64 = 30.0;
     let mut python: Option<String> = None;
     let mut check = false;
+    let mut jobs: usize = 1;
     let mut deferred_cause: Option<String> = None;
     let mut separated = false;
     let mut index = 0;
@@ -259,6 +278,16 @@ fn parse(args: &[OsString]) -> Parsed {
                                 );
                             }
                         }
+                    } else if matched[0] == "--jobs" {
+                        match read_jobs(&value) {
+                            Some(parsed) => jobs = parsed,
+                            None => {
+                                return refusal(
+                                    &deferred_cause,
+                                    format!("argument --jobs: invalid integer value {value}"),
+                                );
+                            }
+                        }
                     } else {
                         python = Some(value);
                     }
@@ -288,6 +317,7 @@ fn parse(args: &[OsString]) -> Parsed {
             timeout,
             python,
             check,
+            jobs,
         },
         None => Parsed::Refuse("the project argument is required".to_string()),
     }
@@ -317,6 +347,7 @@ pub fn run(args: &[OsString]) -> i32 {
             timeout,
             python,
             check,
+            jobs,
         } => {
             if !project.is_dir() {
                 eprintln!("project directory not found - {project_text}");
@@ -330,7 +361,7 @@ pub fn run(args: &[OsString]) -> i32 {
                 );
                 return 2;
             }
-            match analyse_project(&project, timeout, &interpreter) {
+            match analyse_project_with_jobs(&project, timeout, &interpreter, jobs) {
                 Ok(analysis) => {
                     if json {
                         println!("{}", to_json(&analysis));
