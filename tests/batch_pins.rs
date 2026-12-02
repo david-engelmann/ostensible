@@ -2,7 +2,10 @@
 //! process count read through an interpreter wrapper, the
 //! identity of the report at every worker count, the batched
 //! mapping of the mixed standings, the silence of a piped run,
-//! and the progress lines under a pseudo-terminal.
+//! and the progress lines under a pseudo-terminal. The last
+//! four pins prove the uncollected item the mapping sentence
+//! of PORT29-6 names and the three partings amendment the
+//! second states on the face of the slice.
 
 use ostensible::analyse_project;
 use std::path::{Path, PathBuf};
@@ -358,5 +361,172 @@ fn test_a_hanging_item_reads_inconclusive_under_the_batched_run() {
     let analysis =
         analyse_project(&project, 1.0, Path::new("python3")).expect("the analysis answers");
     assert_eq!(analysis.verdicts[0].functions[0].status(), "inconclusive");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn test_the_batched_mapping_reads_an_uncollected_item_as_failed() {
+    // PORT29-6 names the uncollected item among the mapping
+    // shapes the pins prove. The item below stands selectable
+    // in the file and the collection does not carry it, its
+    // __test__ standing false, so the whole file run writes
+    // no case for it and the batched mapping reads it failed,
+    // as its per item run reads at exit four. Both readings
+    // probed against pytest 9.1.1 before the pin was written.
+    // The counted item beside it stands as the window's
+    // control, reading can_fail only where the run stood
+    // clean.
+    let root = scratch("uncollected");
+    let project = root.join("proj");
+    write(
+        &project.join("umath.py"),
+        "def add(a, b):\n    return a + b\n",
+    );
+    write(
+        &project.join("test_umath.py"),
+        "from umath import add\n\n\ndef test_counted():\n    assert add(2, 3) == 5\n\n\ndef test_uncounted():\n    assert add(2, 3) == 5\n\n\ntest_uncounted.__test__ = False\n",
+    );
+    let analysis =
+        analyse_project(&project, 20.0, Path::new("python3")).expect("the analysis answers");
+    let verdict = analysis
+        .verdicts
+        .iter()
+        .find(|verdict| verdict.path == "test_umath.py")
+        .expect("the file stands judged");
+    let status_of = |name: &str| {
+        verdict
+            .functions
+            .iter()
+            .find(|function| function.name == name)
+            .map(|function| function.status())
+            .unwrap_or("<absent>")
+    };
+    assert_eq!(status_of("test_counted"), "can_fail");
+    assert_eq!(status_of("test_uncounted"), "baseline_failed");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn test_the_interfering_shape_reads_as_the_whole_file_run_reads_it() {
+    // The shared state parting amendment the second states.
+    // One item appends to a module level list and the next
+    // asserts the list stands empty. The per item reading
+    // judged both, each item in its own process over a fresh
+    // list, the second standing decorative_candidate, and
+    // the batched reading gives the second item the whole
+    // file run's outcome, baseline_failed, so this pin
+    // fails on the base head.
+    let root = scratch("interfering");
+    let project = root.join("proj");
+    write(&project.join("tally.py"), "def tally():\n    return 1\n");
+    write(
+        &project.join("test_tally.py"),
+        "from tally import tally\n\nSEEN = []\n\n\ndef test_appends():\n    SEEN.append(tally())\n    assert SEEN == [1]\n\n\ndef test_pristine():\n    assert SEEN == []\n",
+    );
+    let analysis =
+        analyse_project(&project, 20.0, Path::new("python3")).expect("the analysis answers");
+    let verdict = analysis
+        .verdicts
+        .iter()
+        .find(|verdict| verdict.path == "test_tally.py")
+        .expect("the file stands judged");
+    let status_of = |name: &str| {
+        verdict
+            .functions
+            .iter()
+            .find(|function| function.name == name)
+            .map(|function| function.status())
+            .unwrap_or("<absent>")
+    };
+    assert_eq!(status_of("test_appends"), "can_fail");
+    assert_eq!(status_of("test_pristine"), "baseline_failed");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn test_an_item_past_its_own_timeout_but_inside_the_batch_deadline_is_judged_on_its_content() {
+    // The deadline parting in its second direction, stated
+    // by amendment the second. The red team confirmed the
+    // parting at a timeout of three with a four second
+    // sleep over two items, and this pin stands scaled out
+    // from that reproduction, four items under a timeout
+    // of five with the slow item sleeping nine, so the
+    // batched deadline stands at twenty and the headroom
+    // over the sleep at eleven seconds against this box's
+    // slow interpreter starts, the parting scaling with
+    // the timeout and the item count together. The slow
+    // item sleeps past the budget the per item reading
+    // gave it and finishes inside the batched deadline, so
+    // the batch judges it on its content and it stands
+    // can_fail, where the per item reading reads it timed
+    // out as inconclusive, and this pin fails on the base
+    // head. Each mutant run carries the same nine seconds
+    // and no more, the paired source's panel standing
+    // small.
+    let root = scratch("over-budget");
+    let project = root.join("proj");
+    write(&project.join("drift.py"), "def drift():\n    return 1\n");
+    write(
+        &project.join("test_drift.py"),
+        "import time\n\nfrom drift import drift\n\n\ndef test_quick_one():\n    assert drift() == 1\n\n\ndef test_quick_two():\n    assert drift() == 1\n\n\ndef test_quick_three():\n    assert drift() == 1\n\n\ndef test_slow():\n    time.sleep(9)\n    assert drift() == 1\n",
+    );
+    let analysis =
+        analyse_project(&project, 5.0, Path::new("python3")).expect("the analysis answers");
+    let functions = &analysis.verdicts[0].functions;
+    assert_eq!(functions.len(), 4);
+    for function in functions {
+        assert_eq!(function.status(), "can_fail");
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn test_an_item_that_ends_the_interpreter_fails_its_whole_file() {
+    // The no report parting amendment the second flags.
+    // The middle item ends the interpreter, the batched run
+    // writes no report, and every item of the file reads
+    // failed with no mutant of the file read, where the per
+    // item reading fails the killing item alone and judges
+    // its neighbours as can_fail, so this pin fails on the
+    // base head. The control file beside it stands as the
+    // window's control, its item reading can_fail only
+    // where pytest itself ran clean.
+    let root = scratch("interpreter-kill");
+    let project = root.join("proj");
+    write(&project.join("ping.py"), "def ping():\n    return 1\n");
+    write(
+        &project.join("test_ping.py"),
+        "import os\n\nfrom ping import ping\n\n\ndef test_first():\n    assert ping() == 1\n\n\ndef test_kills():\n    os._exit(1)\n\n\ndef test_last():\n    assert ping() == 1\n",
+    );
+    write(&project.join("pong.py"), "def pong():\n    return 2\n");
+    write(
+        &project.join("test_pong.py"),
+        "from pong import pong\n\n\ndef test_control():\n    assert pong() == 2\n",
+    );
+    let analysis =
+        analyse_project(&project, 20.0, Path::new("python3")).expect("the analysis answers");
+    let killed = analysis
+        .verdicts
+        .iter()
+        .find(|verdict| verdict.path == "test_ping.py")
+        .expect("the killed file stands judged");
+    assert_eq!(killed.functions.len(), 3);
+    for function in &killed.functions {
+        assert_eq!(function.status(), "baseline_failed");
+        assert!(
+            function.outcomes.is_empty(),
+            "no mutant reading stands for the file"
+        );
+    }
+    assert!(
+        killed.outcomes.is_empty(),
+        "no mutant reading stands for the file"
+    );
+    let control = analysis
+        .verdicts
+        .iter()
+        .find(|verdict| verdict.path == "test_pong.py")
+        .expect("the control file stands judged");
+    assert_eq!(control.functions[0].status(), "can_fail");
     let _ = std::fs::remove_dir_all(&root);
 }
