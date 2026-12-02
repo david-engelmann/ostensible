@@ -299,6 +299,54 @@ fn test_progress_lines_stand_where_the_error_stream_is_a_terminal() {
 }
 
 #[test]
+fn test_two_slow_items_keep_their_standing_budgets() {
+    // The batched deadline stands at the timeout multiplied
+    // by the items the run carries. Two items of 2 seconds
+    // under a timeout of 3 stand green together only under
+    // the multiplied deadline, an unscaled deadline killing
+    // the run inside the second item.
+    let root = scratch("budgets");
+    let project = root.join("proj");
+    write(&project.join("slow.py"), "def drift():\n    return 1\n");
+    write(
+        &project.join("test_slow.py"),
+        "import time\n\nfrom slow import drift\n\n\ndef test_first():\n    time.sleep(2)\n    assert drift() == 1\n\n\ndef test_second():\n    time.sleep(2)\n    assert drift() == 1\n",
+    );
+    let analysis =
+        analyse_project(&project, 3.0, Path::new("python3")).expect("the analysis answers");
+    let functions = &analysis.verdicts[0].functions;
+    assert_eq!(functions.len(), 2);
+    for function in functions {
+        assert_eq!(function.status(), "can_fail");
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn test_a_timed_out_batch_reads_every_item_timed_out() {
+    // The parting PORT29-1 states on its face. A batched run
+    // that meets its deadline reads timed out against every
+    // item it carries, the quick item beside the hanging one,
+    // where the per item reading timed out the hanging item
+    // alone, so this pin fails on the base head.
+    let root = scratch("batch-timeout");
+    let project = root.join("proj");
+    write(&project.join("slow.py"), "def drift():\n    return 1\n");
+    write(
+        &project.join("test_slow.py"),
+        "import time\n\nfrom slow import drift\n\n\ndef test_quick():\n    assert drift() == 1\n\n\ndef test_hangs():\n    time.sleep(30)\n    assert drift() == 1\n",
+    );
+    let analysis =
+        analyse_project(&project, 1.0, Path::new("python3")).expect("the analysis answers");
+    let functions = &analysis.verdicts[0].functions;
+    assert_eq!(functions.len(), 2);
+    for function in functions {
+        assert_eq!(function.status(), "inconclusive");
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn test_a_hanging_item_reads_inconclusive_under_the_batched_run() {
     let root = scratch("timeout");
     let project = root.join("proj");
