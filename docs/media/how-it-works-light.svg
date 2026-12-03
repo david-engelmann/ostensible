@@ -27,8 +27,8 @@
   <text x="757" y="139.5" text-anchor="middle" fill="#e11d48" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700">04</text>
   <text x="736" y="176" fill="#1c1917" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="750" letter-spacing="0.4">VERDICT ROLLUP</text>
   <line x1="736" y1="190" x2="914" y2="190" stroke="#ded8ce" stroke-width="1"/>
-  <text x="736" y="216" fill="#57534e" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13"><tspan x="736" dy="0">Names decorative_candidate</tspan><tspan x="736" dy="19">functions alongside every</tspan><tspan x="736" dy="19">surviving mutant in</tspan><tspan x="736" dy="19">cantfail-report/3</tspan></text>
+  <text x="736" y="216" fill="#57534e" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13"><tspan x="736" dy="0">Names decorative_candidate</tspan><tspan x="736" dy="19">functions alongside every</tspan><tspan x="736" dy="19">surviving mutant in</tspan><tspan x="736" dy="19">ostensible-report/3</tspan></text>
   <rect x="28" y="350" width="904" height="38" rx="10" fill="#f1ede6" stroke="#ded8ce" stroke-width="1"/>
   <circle cx="48" cy="369" r="4.5" fill="#22c55e"/>
-  <text x="62" y="373.5" fill="#57534e" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5">Zero untrusted code execution during static scan  |  Stable cantfail-report/3 schema  |  Per-function and per-file rollups</text>
+  <text x="62" y="373.5" fill="#57534e" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5">Zero untrusted code execution during static scan  |  Stable ostensible-report/3 schema  |  Per-function and per-file rollups</text>
 </svg>

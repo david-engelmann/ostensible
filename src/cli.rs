@@ -27,9 +27,9 @@ use crate::runner::{analyse_project_with_jobs, pytest_importable};
 
 /// The one line every usage refusal prints.
 pub const USAGE: &str =
-    "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] <project>";
+    "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] [--completions SHELL] <project>";
 
-const HELP: &str = "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] <project>
+const HELP: &str = "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] [--completions SHELL] <project>
 
 Name the tests that no mutation in a fixed panel can turn red.
 
@@ -41,9 +41,10 @@ options:
   --check  exit at one where the report carries a static finding or a decorative candidate and at zero where it carries neither
   -V, --version  print the version and exit
   --jobs N  run the independent runs of the analysis across N worker threads, standing at one where no flag gives it
+  --completions SHELL  print a shell completion script for bash, zsh, fish, or powershell and exit
 ";
 
-const LONG_FLAGS: [&str; 7] = [
+const LONG_FLAGS: [&str; 8] = [
     "--help",
     "--json",
     "--timeout",
@@ -51,11 +52,13 @@ const LONG_FLAGS: [&str; 7] = [
     "--check",
     "--version",
     "--jobs",
+    "--completions",
 ];
 
 enum Parsed {
     Help,
     Version,
+    Completions(&'static str),
     Run {
         project: PathBuf,
         project_text: String,
@@ -288,6 +291,22 @@ fn parse(args: &[OsString]) -> Parsed {
                                 );
                             }
                         }
+                    } else if matched[0] == "--completions" {
+                        let shell = match value.as_str() {
+                            "bash" => "bash",
+                            "zsh" => "zsh",
+                            "fish" => "fish",
+                            "powershell" => "powershell",
+                            _ => {
+                                return refusal(
+                                    &deferred_cause,
+                                    format!(
+                                        "argument --completions: invalid choice {value} (choose from bash, zsh, fish, powershell)"
+                                    ),
+                                );
+                            }
+                        };
+                        return Parsed::Completions(shell);
                     } else {
                         python = Some(value);
                     }
@@ -333,6 +352,12 @@ pub fn run(args: &[OsString]) -> i32 {
         }
         Parsed::Version => {
             println!("ostensible {}", env!("CARGO_PKG_VERSION"));
+            0
+        }
+        Parsed::Completions(shell) => {
+            if let Some(script) = crate::completions::script(shell) {
+                print!("{script}");
+            }
             0
         }
         Parsed::Refuse(cause) => {

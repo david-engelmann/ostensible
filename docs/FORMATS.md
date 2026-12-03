@@ -1,15 +1,15 @@
-# Ostensible Wire Formats (`cantfail-report/3`)
+# Ostensible Wire Formats (`ostensible-report/3`)
 
-Ostensible emits two deterministic output representations from the same analysis model, human-readable text (default) and sorted-key JSON (`--json`). Both carry the stable schema identifier `"cantfail-report/3"` preserved across the project's rename from `cantfail` to `ostensible`.
+Ostensible emits two deterministic output representations from the same analysis model, human-readable text (default) and sorted-key JSON (`--json`). Both carry the stable schema identifier `"ostensible-report/3"`.
 
 ## JSON Schema (`--json`)
 
 Top-level object keys (sorted lexicographically, 2-space indented)
 
 - `collection_settings` Optional object present only when non-default `python_files`, `python_classes`, or `python_functions` patterns are active.
-- `collection_settings_source` Optional string present when non-default settings apply, set to `"project root"` when governed at `<project>` or the governing ancestor directory path when inherited from above `<project>`.
+- `collection_settings_source` Optional string present when non-default settings apply, set to `"project root"` when governed at `<project>` or the relative parent walk (`".."`, `"../.."`, and so on) when inherited from above `<project>`.
 - `project` String directory name of `<project>`.
-- `schema` Always `"cantfail-report/3"`.
+- `schema` Always `"ostensible-report/3"`.
 - `static_findings` Array of static tautology objects carrying
   - `detail` Human-readable explanation naming the literal or expression.
   - `kind` One of `"mock_return_value"`, `"self_comparison"`, or `"constant_assert"`.
@@ -31,7 +31,7 @@ Top-level object keys (sorted lexicographically, 2-space indented)
 ```json
 {
   "project": "demo_project",
-  "schema": "cantfail-report/3",
+  "schema": "ostensible-report/3",
   "static_findings": [
     {
       "detail": "assertion checks a value read from a mock against the return value the mock was assigned, 42",

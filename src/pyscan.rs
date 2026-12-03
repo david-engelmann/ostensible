@@ -1042,10 +1042,8 @@ fn d5_collect_sites<'a>(expr: &'a Expr, sites: &mut Vec<(&'a Expr, &'a Expr, &'a
             d5_collect_sites(slice, sites);
         }
         ExprKind::Slice { lower, upper, step } => {
-            for part in [lower, upper, step] {
-                if let Some(part) = part {
-                    d5_collect_sites(part, sites);
-                }
+            for part in [lower, upper, step].into_iter().flatten() {
+                d5_collect_sites(part, sites);
             }
         }
         ExprKind::List { elts, .. } | ExprKind::Tuple { elts, .. } | ExprKind::Set { elts, .. } => {

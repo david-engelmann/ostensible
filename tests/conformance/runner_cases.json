@@ -9,7 +9,7 @@
     "test_calc.py": "from calc import add, is_positive\n\n\ndef test_add():\n    assert add(2, 3) == 5\n    assert add(-1, 1) == 0\n\n\ndef test_is_positive():\n    assert is_positive(3) is True\n    assert is_positive(-2) is False\n    assert is_positive(0) is False\n"
    },
    "expected": {
-    "schema": "cantfail-report/3",
+    "schema": "ostensible-report/3",
     "project": "well_tested",
     "static_findings": [],
     "verdicts": [
@@ -295,7 +295,7 @@
     "test_stats.py": "from stats import mean\n\n\ndef test_mean_runs():\n    mean([1, 2, 3])\n    assert True\n"
    },
    "expected": {
-    "schema": "cantfail-report/3",
+    "schema": "ostensible-report/3",
     "project": "decorative",
     "static_findings": [
      {
@@ -369,7 +369,7 @@
     "test_broken.py": "from broken import double\n\n\ndef test_double():\n    assert double(3) == 7\n"
    },
    "expected": {
-    "schema": "cantfail-report/3",
+    "schema": "ostensible-report/3",
     "project": "baseline_failure",
     "static_findings": [],
     "verdicts": [
@@ -405,7 +405,7 @@
     "test_misc.py": "from alpha import shout\n\n\ndef test_shout():\n    assert shout(\"hey\") == \"HEY\"\n"
    },
    "expected": {
-    "schema": "cantfail-report/3",
+    "schema": "ostensible-report/3",
     "project": "unmatched_stem",
     "static_findings": [],
     "verdicts": [
@@ -486,7 +486,7 @@
     "test_util.py": "from util import tidy\n\n\ndef helper_clean():\n    return tidy(\"  x  \")\n"
    },
    "expected": {
-    "schema": "cantfail-report/3",
+    "schema": "ostensible-report/3",
     "project": "whole_file_no_tests",
     "static_findings": [],
     "verdicts": [
@@ -512,7 +512,7 @@
     "test_mod.py": "from mod import ping\n\nassert ping() == \"pang\"\n"
    },
    "expected": {
-    "schema": "cantfail-report/3",
+    "schema": "ostensible-report/3",
     "project": "whole_file_baseline_failure",
     "static_findings": [],
     "verdicts": [
@@ -538,7 +538,7 @@
     "test_slow.py": "import time\n\nfrom slow import drift\n\n\ndef test_drift():\n    time.sleep(5)\n    assert drift() == 1\n"
    },
    "expected": {
-    "schema": "cantfail-report/3",
+    "schema": "ostensible-report/3",
     "project": "timeout",
     "static_findings": [],
     "verdicts": [
@@ -574,7 +574,7 @@
     "test_checks.py": "from checks import total\n\n\ndef check_total():\n    assert total([1, 2, 3]) == 6\n    assert total([]) == 0\n"
    },
    "expected": {
-    "schema": "cantfail-report/3",
+    "schema": "ostensible-report/3",
     "project": "settings",
     "static_findings": [],
     "verdicts": [
@@ -632,7 +632,7 @@
     "test_bump.py": "from bump import bump\n\n\ndef test_bump(supply):\n    assert bump(supply) == 42\n"
    },
    "expected": {
-    "schema": "cantfail-report/3",
+    "schema": "ostensible-report/3",
     "project": "conftest_supply",
     "static_findings": [],
     "verdicts": [
@@ -711,7 +711,7 @@
     "sub/test_shapes.py": "from shapes import area\n\n\ndef test_area():\n    assert area(3, 4) == 12\n    assert area(0, 5) == 0\n"
    },
    "expected": {
-    "schema": "cantfail-report/3",
+    "schema": "ostensible-report/3",
     "project": "subfolder",
     "static_findings": [],
     "verdicts": [

@@ -63,6 +63,9 @@ fn test_the_cli_reference_names_every_flag() {
         "--check",
         "--version",
         "-V",
+        // Mechanical consequence of PORT29 and PORT30-4 adding --jobs and --completions.
+        "--jobs",
+        "--completions",
     ] {
         assert!(reference.contains(flag), "the CLI Reference names {flag}");
     }
@@ -83,7 +86,7 @@ fn test_the_schema_section_names_the_format_and_the_full_statement() {
     let text = readme();
     let schema = section(&text, "## Schema");
     assert!(
-        schema.contains("cantfail-report/3"),
+        schema.contains("ostensible-report/3"),
         "the Schema section names the pinned format"
     );
     assert!(
@@ -97,7 +100,7 @@ fn test_the_status_section_names_the_format_and_carries_no_403() {
     let text = readme();
     let status = section(&text, "## Status");
     assert!(
-        status.contains("cantfail-report/3"),
+        status.contains("ostensible-report/3"),
         "the Status section names the pinned format"
     );
     assert!(

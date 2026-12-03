@@ -141,7 +141,8 @@ fn test_the_usage_line_names_the_new_flags() {
     assert_eq!(output.status.code(), Some(0));
     assert!(
         stdout_text(&output).starts_with(
-            "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] <project>"
+            // Mechanical consequence of PORT30-4 adding [--completions SHELL] to USAGE.
+            "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] [--completions SHELL] <project>"
         )
     );
 }

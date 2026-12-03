@@ -131,14 +131,11 @@ fn testcase_reach(
                     }
                 }
             }
-            ExprKind::Attribute { value, attr } => {
-                if attr == "TestCase" {
-                    if let ExprKind::Name(name) = &value.kind {
-                        if module_names.contains(name) {
-                            return (deepest, true);
-                        }
-                    }
-                }
+            ExprKind::Attribute { value, attr }
+                if attr == "TestCase"
+                    && matches!(&value.kind, ExprKind::Name(name) if module_names.contains(name)) =>
+            {
+                return (deepest, true);
             }
             _ => {}
         }
@@ -219,14 +216,11 @@ fn is_testcase_class(
                     }
                 }
             }
-            ExprKind::Attribute { value, attr } => {
-                if attr == "TestCase" {
-                    if let ExprKind::Name(name) = &value.kind {
-                        if module_names.contains(name) {
-                            return true;
-                        }
-                    }
-                }
+            ExprKind::Attribute { value, attr }
+                if attr == "TestCase"
+                    && matches!(&value.kind, ExprKind::Name(name) if module_names.contains(name)) =>
+            {
+                return true;
             }
             _ => {}
         }

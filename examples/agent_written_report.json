@@ -1,0 +1,124 @@
+{
+  "project": "agent_written",
+  "schema": "ostensible-report/3",
+  "static_findings": [
+    {
+      "detail": "assertion checks a value read from a mock against the return value the mock was assigned, 42",
+      "kind": "mock_return_value",
+      "line": 10,
+      "path": "test_widget.py"
+    },
+    {
+      "detail": "assertion compares value with itself",
+      "kind": "self_comparison",
+      "line": 15,
+      "path": "test_widget.py"
+    },
+    {
+      "detail": "assertion on the constant true value",
+      "kind": "constant_assert",
+      "line": 20,
+      "path": "test_widget.py"
+    }
+  ],
+  "verdicts": [
+    {
+      "functions": [
+        {
+          "mutants": [
+            {
+              "detail": "return value 'ok'",
+              "kind": "return_none",
+              "line": 2,
+              "result": "survived",
+              "source": "widget.py"
+            }
+          ],
+          "name": "test_fetch_returns_what_it_was_told",
+          "status": "decorative_candidate",
+          "surviving_mutants": [
+            {
+              "detail": "return value 'ok'",
+              "kind": "return_none",
+              "line": 2,
+              "result": "survived",
+              "source": "widget.py"
+            }
+          ]
+        },
+        {
+          "mutants": [
+            {
+              "detail": "return value 'ok'",
+              "kind": "return_none",
+              "line": 2,
+              "result": "survived",
+              "source": "widget.py"
+            }
+          ],
+          "name": "test_value_equals_itself",
+          "status": "decorative_candidate",
+          "surviving_mutants": [
+            {
+              "detail": "return value 'ok'",
+              "kind": "return_none",
+              "line": 2,
+              "result": "survived",
+              "source": "widget.py"
+            }
+          ]
+        },
+        {
+          "mutants": [
+            {
+              "detail": "return value 'ok'",
+              "kind": "return_none",
+              "line": 2,
+              "result": "survived",
+              "source": "widget.py"
+            }
+          ],
+          "name": "test_constant_passes",
+          "status": "decorative_candidate",
+          "surviving_mutants": [
+            {
+              "detail": "return value 'ok'",
+              "kind": "return_none",
+              "line": 2,
+              "result": "survived",
+              "source": "widget.py"
+            }
+          ]
+        }
+      ],
+      "mutants": [
+        {
+          "detail": "return value 'ok'",
+          "kind": "return_none",
+          "line": 2,
+          "result": "survived",
+          "source": "widget.py"
+        }
+      ],
+      "no_tests": false,
+      "partial_selection": false,
+      "path": "test_widget.py",
+      "status": "decorative_candidate",
+      "surviving_mutants": [
+        {
+          "detail": "return value 'ok'",
+          "kind": "return_none",
+          "line": 2,
+          "result": "survived",
+          "source": "widget.py"
+        }
+      ],
+      "test_functions": [
+        "test_fetch_returns_what_it_was_told",
+        "test_value_equals_itself",
+        "test_constant_passes"
+      ],
+      "whole_file": false
+    }
+  ]
+}

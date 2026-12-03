@@ -98,9 +98,9 @@ fn verdict_lines(verdict: &FileVerdict, lines: &mut Vec<String>) {
 /// Render the analysis as a human readable text report.
 pub fn to_text(analysis: &Analysis) -> String {
     let mut lines: Vec<String> = Vec::new();
-    lines.push("cantfail report".to_string());
+    lines.push("ostensible report".to_string());
     lines.push(format!("project - {}", analysis.project));
-    lines.push("schema - cantfail-report/3".to_string());
+    lines.push("schema - ostensible-report/3".to_string());
     if !analysis.collection_settings.is_empty() {
         let parts: Vec<String> = analysis
             .collection_settings

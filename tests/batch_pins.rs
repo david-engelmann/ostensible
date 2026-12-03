@@ -72,7 +72,8 @@ fn mixed_project(root: &Path) -> PathBuf {
     project
 }
 
-const USAGE_LINE: &str = "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] <project>";
+// Mechanical consequence of PORT30-4 adding [--completions SHELL] to USAGE.
+const USAGE_LINE: &str = "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] [--completions SHELL] <project>";
 
 fn refusal_text(cause: &str) -> String {
     format!("{USAGE_LINE}\nostensible: error: {cause}\n")
@@ -284,11 +285,26 @@ fn test_a_piped_run_carries_no_progress_line() {
 fn test_progress_lines_stand_where_the_error_stream_is_a_terminal() {
     let root = scratch("terminal");
     let project = grade_project(&root);
-    let command = format!("{} {}", env!("CARGO_BIN_EXE_ostensible"), project.display());
-    let output = Command::new("script")
-        .args(["-qec", &command, "/dev/null"])
-        .output()
-        .expect("the pseudo-terminal runs");
+    // Recorded correction under PORT30, BSD script on macOS takes
+    // the transcript path before the command vector whereas util-linux
+    // script takes -qec with a shell command string.
+    let output = if cfg!(target_os = "macos") {
+        Command::new("script")
+            .args([
+                "-q",
+                "/dev/null",
+                env!("CARGO_BIN_EXE_ostensible"),
+                project.to_str().expect("path is text"),
+            ])
+            .output()
+            .expect("the pseudo-terminal runs")
+    } else {
+        let command = format!("{} {}", env!("CARGO_BIN_EXE_ostensible"), project.display());
+        Command::new("script")
+            .args(["-qec", &command, "/dev/null"])
+            .output()
+            .expect("the pseudo-terminal runs")
+    };
     let text = stdout_text(&output);
     assert!(
         text.contains("ostensible: baseline 1 of 1"),

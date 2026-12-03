@@ -100,7 +100,7 @@ fn test_the_equals_form_reads_the_timeout() {
     let demo = demo_project();
     let output = door(&[&demo, "--timeout=30"]);
     assert_eq!(output.status.code(), Some(0));
-    assert!(stdout_text(&output).starts_with("cantfail report"));
+    assert!(stdout_text(&output).starts_with("ostensible report"));
 }
 
 #[test]
