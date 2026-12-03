@@ -8,6 +8,9 @@
 use crate::jsonvalue::JsonValue;
 
 /// One static finding in one test file.
+///
+/// The scan reports `mock_return_value`, `self_comparison`, and
+/// `constant_assert`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StaticFinding {
     pub kind: String,
@@ -109,6 +112,9 @@ impl FunctionVerdict {
             .collect()
     }
 
+    /// True when the unmutated baseline passed, at least one
+    /// mutant applied, and every applicable mutant survived
+    /// without a timeout.
     pub fn decorative_candidate(&self) -> bool {
         self.baseline_ok
             && !self.outcomes.is_empty()
@@ -226,6 +232,7 @@ impl FileVerdict {
             .collect()
     }
 
+    /// True when the file rolls up to status `decorative_candidate`.
     pub fn decorative_candidate(&self) -> bool {
         if !self.functions.is_empty() && !self.whole_file {
             return self.status() == "decorative_candidate";

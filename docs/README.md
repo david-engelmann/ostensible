@@ -16,6 +16,7 @@ Ostensible asks whether a test can fail by combining a pure-Rust static mock and
 - [Wire Formats](FORMATS.md) Deterministic JSON and human-readable report schemas, status enumerations, and stability rules.
 - [Comparison](COMPARISON.md) Technical comparison against traditional coverage, linters, mutation frameworks, and sibling Gate Truth tools.
 - [FAQ](FAQ.md) Direct answers to common engineering, performance, and CI adoption questions.
+- [Examples](../examples/README.md) Bundled fixtures, including `examples/demo_project` and the three-shape decorative suite `examples/agent_written`.
 - [Changelog](../CHANGELOG.md) Release milestone summaries.
 - [Security Policy](../SECURITY.md) Execution model and private vulnerability reporting.
 - [Contributing](../CONTRIBUTING.md) Contract-first development rules and exact-final-head local gates.

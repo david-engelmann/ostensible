@@ -113,6 +113,69 @@ Two readings in the report name this test. The static scan prints `test_greeter.
 
 Under `--check` the same run exits at 1, because the report carries a static finding and a decorative candidate. A project whose report carries neither exits at 0, so the flag works as a pull request gate. Both verdicts are candidates for review, not proof, and the fixed panel is the only evidence behind them.
 
+## Three Decorative Shapes an Agent Can Write
+
+The fixture `examples/agent_written` holds one source module and one test file. Every test either asserts a mock against its own configured value, compares a value to itself, or asserts a constant. Two of the tests still call `label()`.
+
+```python
+from unittest.mock import Mock
+
+from widget import label
+
+
+def test_fetch_returns_what_it_was_told():
+    client = Mock()
+    client.fetch.return_value = 42
+    result = client.fetch()
+    assert result == 42
+
+
+def test_value_equals_itself():
+    value = label()
+    assert value == value
+
+
+def test_constant_passes():
+    label()
+    assert True
+```
+
+```
+ostensible examples/agent_written
+```
+
+The captured report below is the verbatim output of that command, also stored as `examples/agent_written_report.txt`.
+
+```
+cantfail report
+project - agent_written
+schema - cantfail-report/3
+
+static findings
+test_widget.py line 10 - mock_return_value - assertion checks a value read from a mock against the return value the mock was assigned, 42
+test_widget.py line 15 - self_comparison - assertion compares value with itself
+test_widget.py line 20 - constant_assert - assertion on the constant true value
+
+test file verdicts
+test_widget.py - decorative_candidate
+  function - test_fetch_returns_what_it_was_told - decorative_candidate
+    decorative candidate - this function stayed green under every applicable mutant in the fixed panel
+    mutant that walked through - widget.py - return_none at line 2 - return value 'ok'
+  function - test_value_equals_itself - decorative_candidate
+    decorative candidate - this function stayed green under every applicable mutant in the fixed panel
+    mutant that walked through - widget.py - return_none at line 2 - return value 'ok'
+  function - test_constant_passes - decorative_candidate
+    decorative candidate - this function stayed green under every applicable mutant in the fixed panel
+    mutant that walked through - widget.py - return_none at line 2 - return value 'ok'
+  decorative candidate - every judged function in this file stayed green under every applicable mutant in the fixed panel
+
+A surviving mutant is evidence about this fixed panel only. It does not prove a test is worthless and a killed mutant does not prove a test is strong.
+```
+
+The static scan names all three tautology shapes. The mutation panel reads the file and every function as `decorative_candidate`, because the one mutant that applied (`return_none` at `widget.py` line 2) left every test green. `--check` exits at 1 on this fixture, and its printed report is byte-identical to the text report. Without `--check` the process exits at 0, even though the report names decorative tests. The same run under `--json` is stored as `examples/agent_written_report.json`.
+
+For a mixed project, `examples/demo_project` still shows `test_calc.py` reading `can_fail` next to a decorative mock test. Both fixtures are listed in `examples/README.md`.
+
 ## Reading Verdicts and Rollups
 
 Each function or method receives one of five status values
