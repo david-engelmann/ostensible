@@ -5,6 +5,7 @@ All notable changes to ostensible are recorded in this file.
 ## 0.25.0 on 2026-12-03
 
 - Add `--completions bash|zsh|fish|powershell` shell completion generation (`PORT30`).
+- Align the JSON schema identifier to `ostensible-report/3` and the text report header to `ostensible report` (`PORT30`).
 - Resolve symlinked ancestor directories in `copy_link` so in-project directory symlinks copy cleanly on macOS and Unix, and scope dot-prefixed folder exclusion to paths inside `<project>` (`PORT30`).
 - Sanitize upward `collection_settings_source` labels to relative parent walks (`..`, `../..`) so raw host paths never enter reports, and skip unreadable or unparseable `.py` files during whole-project analysis rather than aborting sibling test files (`PORT30`).
 - Harden CI with explicit `contents: read` permissions, `cargo clippy --all-targets -- -D warnings`, `cargo-deny`, and macOS and Windows runner matrices, and make release `.tar.gz` archives byte-deterministic (`mtime=0`) without duplicate trigger races.

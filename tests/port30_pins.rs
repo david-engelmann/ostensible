@@ -328,10 +328,16 @@ fn test_chained_relative_symlink_cannot_escape_scratch_directory() {
         proj.join("escaped_dir"),
     )
     .unwrap();
+    std::os::unix::fs::symlink(
+        "missing_hop/../../outside-secret-dir/secret.py",
+        proj.join("unresolved_parent_escape"),
+    )
+    .unwrap();
+    std::os::unix::fs::symlink("missing_internal.py", proj.join("dangling_internal")).unwrap();
     fs::write(proj.join("calc.py"), "def inc(x):\n    return x + 1\n").unwrap();
     fs::write(
         proj.join("test_calc.py"),
-        "import pathlib\nfrom calc import inc\n\n\ndef test_no_escape():\n    p = pathlib.Path(__file__).parent / 'escaped_dir'\n    assert not p.exists() and not p.is_symlink()\n    assert inc(1) == 2\n",
+        "import pathlib\nfrom calc import inc\n\n\ndef test_no_escape():\n    here = pathlib.Path(__file__).parent\n    p = here / 'escaped_dir'\n    u = here / 'unresolved_parent_escape'\n    d = here / 'dangling_internal'\n    assert not p.exists() and not p.is_symlink()\n    assert not u.exists() and not u.is_symlink()\n    assert d.is_symlink()\n    assert inc(1) == 2\n",
     )
     .unwrap();
 

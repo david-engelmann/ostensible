@@ -324,7 +324,8 @@ fn settle_lexical(path: &Path) -> PathBuf {
 /// scratch names a path outside the scratch. Off Unix a
 /// symlink stands uncopied, as it stood before the slice.
 #[cfg(unix)]
-fn canonicalize_deepest_ancestor(path: &Path) -> PathBuf {
+fn resolve_deepest_ancestor(path: &Path) -> Option<PathBuf> {
+    use std::path::Component;
     let mut cursor = path;
     let mut tail: Vec<std::ffi::OsString> = Vec::new();
     loop {
@@ -333,14 +334,20 @@ fn canonicalize_deepest_ancestor(path: &Path) -> PathBuf {
             for part in tail.into_iter().rev() {
                 rebuilt.push(part);
             }
-            return rebuilt;
+            return Some(rebuilt);
         }
-        match (cursor.file_name(), cursor.parent()) {
-            (Some(name), Some(parent)) => {
+        let mut comps = cursor.components();
+        match comps.next_back()? {
+            Component::Normal(name) => {
                 tail.push(name.to_os_string());
-                cursor = parent;
+                cursor = comps.as_path();
             }
-            _ => return path.to_path_buf(),
+            Component::CurDir => {
+                cursor = comps.as_path();
+            }
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return None;
+            }
         }
     }
 }
@@ -354,8 +361,12 @@ fn copy_link(root_from: &Path, root_to: &Path, from: &Path, to: &Path) -> Result
     } else {
         from.parent().unwrap_or(root_from).join(&spelled)
     };
-    let root_canon = canonicalize_deepest_ancestor(root_from);
-    let target_canon = canonicalize_deepest_ancestor(&joined);
+    let Some(root_canon) = resolve_deepest_ancestor(root_from) else {
+        return Ok(());
+    };
+    let Some(target_canon) = resolve_deepest_ancestor(&joined) else {
+        return Ok(());
+    };
     if let Ok(relative) = target_canon.strip_prefix(&root_canon) {
         let lexical_rel = settle_lexical(&joined)
             .strip_prefix(root_from)
