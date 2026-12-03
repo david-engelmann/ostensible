@@ -33,7 +33,7 @@ Ostensible itself never modifies `<project>` in place. It copies the project (an
 
 ### 5. Verdict Rollup and Deterministic Renderer (`src/model.rs`, `src/report.rs`)
 
-Function verdicts (`can_fail`, `decorative_candidate`, `inconclusive`, `baseline_failed`, `no_applicable_mutants`) roll up to file-level verdicts under `FileVerdict::status()`, rendering byte-identically as human-readable text or sorted-key `cantfail-report/3` JSON.
+Function verdicts (`can_fail`, `decorative_candidate`, `inconclusive`, `baseline_failed`, `no_applicable_mutants`) roll up to file-level verdicts under `FileVerdict::status()`, rendering byte-identically as human-readable text or sorted-key `ostensible-report/3` JSON.
 
 <p align="center">
   <picture>

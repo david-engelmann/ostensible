@@ -4,7 +4,7 @@
 //! `self_comparison`, and `constant_assert`) and batched
 //! four-family `pytest` mutation panel (`return_none`,
 //! `compare_invert`, `bool_negate`, and `constant_shift`) for
-//! Python repositories, emitting deterministic `cantfail-report/3`
+//! Python repositories, emitting deterministic `ostensible-report/3`
 //! text and JSON reports.
 
 pub mod cli;

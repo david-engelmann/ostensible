@@ -1,6 +1,6 @@
 {
   "project": "agent_written",
-  "schema": "cantfail-report/3",
+  "schema": "ostensible-report/3",
   "static_findings": [
     {
       "detail": "assertion checks a value read from a mock against the return value the mock was assigned, 42",

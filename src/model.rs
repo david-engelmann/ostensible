@@ -373,7 +373,7 @@ impl Analysis {
         let mut pairs = vec![
             (
                 "schema".to_string(),
-                JsonValue::Str("cantfail-report/3".to_string()),
+                JsonValue::Str("ostensible-report/3".to_string()),
             ),
             ("project".to_string(), JsonValue::Str(self.project.clone())),
             (

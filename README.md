@@ -54,7 +54,7 @@ Agent written suites flood repos with tests that cannot fail for a real reason, 
 | Apply a fixed panel of four mutation families (`return_none`, `compare_invert`, `bool_negate`, `constant_shift`) to the code under test in scratch copies | Modify your project in place (each mutant runs in a temporary copy) |
 | Name each test that stayed green under every applicable mutant, next to the mutants that walked through it | Claim that a surviving mutant proves a test worthless, or that a killed mutant proves it strong (verdicts cover this fixed panel only) |
 | Run `pytest` through the interpreter you name with `--python`, or through the one it resolves from the project | Sandbox the test suite it runs (use a container or VM for untrusted code) |
-| Print a text report or sorted-key JSON (`cantfail-report/3`) | Plant defects across real gates or rank tests by runtime value, which `canaryfield` and `greenharvest` do |
+| Print a text report or sorted-key JSON (`ostensible-report/3`) | Plant defects across real gates or rank tests by runtime value, which `canaryfield` and `greenharvest` do |
 
 ## How It Works
 
@@ -86,12 +86,12 @@ cd ostensible
 ostensible examples/demo_project
 ```
 
-Running over `examples/demo_project` prints the verbatim `cantfail-report/3` text report below (or sorted-key JSON under `--json`).
+Running over `examples/demo_project` prints the verbatim `ostensible-report/3` text report below (or sorted-key JSON under `--json`).
 
 ```
-cantfail report
+ostensible report
 project - demo_project
-schema - cantfail-report/3
+schema - ostensible-report/3
 
 static findings
 test_greeter.py line 8 - mock_return_value - assertion checks a value read from a mock against the return value the mock was assigned, 42
@@ -159,7 +159,7 @@ A usage refusal prints the usage line and the refusal's named cause to stderr an
 
 ## Schema
 
-The report carries the format identifier `cantfail-report/3`, preserved across the project's rename, and prints as text or as sorted key JSON under `--json`. The document's top level carries the project name, the schema identifier, the static findings, and the verdicts, and carries the collection settings and their source where non-default test naming settings apply. Each static finding carries a detail, a kind, a line, and a path. Each verdict carries its path, its status, its no tests, whole file, and partial selection standings, the ordered names of its test functions, a verdict for each function, and the file's mutants with the surviving subset standing beside them. The full statement of the format stands in docs/FORMATS.md.
+The report carries the format identifier `ostensible-report/3` and prints as text or as sorted key JSON under `--json`. The document's top level carries the project name, the schema identifier, the static findings, and the verdicts, and carries the collection settings and their source where non-default test naming settings apply. Each static finding carries a detail, a kind, a line, and a path. Each verdict carries its path, its status, its no tests, whole file, and partial selection standings, the ordered names of its test functions, a verdict for each function, and the file's mutants with the surviving subset standing beside them. The full statement of the format stands in docs/FORMATS.md.
 
 ## Verification and Performance
 
@@ -209,7 +209,7 @@ cargo package --locked
 
 ## Status
 
-The report format stands pinned at `cantfail-report/3`. The two committed demo reports regenerate byte identical on every head, and a change that moves them is a finding until a contract states it. The slice by slice record of how the surface was built stands in the closing entries of CONTRACT.md, and the open work stands in the launch plan the contract cites.
+The report format stands pinned at `ostensible-report/3`. The two committed demo reports regenerate byte identical on every head, and a change that moves them is a finding until a contract states it. The slice by slice record of how the surface was built stands in the closing entries of CONTRACT.md, and the open work stands in the launch plan the contract cites.
 
 ## Licence
 

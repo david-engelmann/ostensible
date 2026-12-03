@@ -4,9 +4,6 @@
 
 No, and every text report states that explicitly at the footer. Killing one mutant from the fixed four-operator panel proves the test is *not purely decorative* against that panel, whereas `canaryfield` evaluates broad defect-class catch rates across 200 seeded defect patterns.
 
-## Why does the report schema say `cantfail-report/3`?
-
-`cantfail` was the initial working name of the repository prior to its rename to `ostensible`. Keeping `"schema": "cantfail-report/3"` preserves zero-breakage compatibility for downstream parsers and Gate Truth consumers.
 
 ## Why did every mutant survive on my `src/`-layout Python repository?
 

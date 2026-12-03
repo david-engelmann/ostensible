@@ -52,7 +52,7 @@ usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--vers
 Options
 
 - `-h`, `--help` Print the help summary to standard output and exit `0`.
-- `--json` Print the `cantfail-report/3` JSON document to standard output instead of the human-readable text report.
+- `--json` Print the `ostensible-report/3` JSON document to standard output instead of the human-readable text report.
 - `--timeout SECONDS` Per-invocation timeout in seconds for each baseline or mutant `pytest` run (default `30`). Accepts integer or floating-point values.
 - `--python PATH` The interpreter that runs every `pytest` run. Without it the interpreter is resolved as described in the previous section.
 - `--check` Print the report unchanged, then exit `1` if it carries at least one static finding or at least one test file verdict of `decorative_candidate`, and `0` if it carries neither.
@@ -148,9 +148,9 @@ ostensible examples/agent_written
 The captured report below is the verbatim output of that command, also stored as `examples/agent_written_report.txt`.
 
 ```
-cantfail report
+ostensible report
 project - agent_written
-schema - cantfail-report/3
+schema - ostensible-report/3
 
 static findings
 test_widget.py line 10 - mock_return_value - assertion checks a value read from a mock against the return value the mock was assigned, 42
@@ -195,19 +195,19 @@ File-level verdicts roll up their member function verdicts in the exact order ev
 - `inconclusive` Neither `decorative_candidate`, `can_fail`, nor `baseline_failed` fired, and at least one function has status `inconclusive` (such as a mutant timeout or a baseline timeout without judged `decorative_candidate` siblings).
 - `no_applicable_mutants` Every function in the file had `no_applicable_mutants`. When static item selection finds zero selectable functions or methods in a file (`whole_file` fallback), Ostensible executes the whole file (`can_fail`, `decorative_candidate`, `baseline_failed`, or `inconclusive`) and reports `no_applicable_mutants` when `pytest` collects zero tests (`no_tests`) or zero mutants apply.
 
-## Report Schema (`cantfail-report/3`)
+## Report Schema (`ostensible-report/3`)
 
-Under `--json`, Ostensible prints a sorted-key JSON object carrying `"schema"` set to `"cantfail-report/3"` (the stable format name retained from before the project's rename from `cantfail` to `ostensible`). Top-level keys include
+Under `--json`, Ostensible prints a sorted-key JSON object carrying `"schema"` set to `"ostensible-report/3"`. Top-level keys include
 
 - `project` Project folder name.
-- `schema` Always `"cantfail-report/3"`.
+- `schema` Always `"ostensible-report/3"`.
 - `collection_settings` and `collection_settings_source` Present when non-default `pytest` naming patterns govern the run.
 - `static_findings` List of `{ "path", "line", "kind", "detail" }` objects.
 - `verdicts` List of per-test-file objects containing `path`, `status`, `whole_file`, `no_tests`, `partial_selection`, `test_functions`, `functions` (per-item `name`, `status`, `mutants`, `surviving_mutants` where each mutant entry carries `"result"` as `"killed"`, `"survived"`, or `"timeout"`), `mutants`, and `surviving_mutants`.
 
 ## GitHub Actions Pull Request Check
 
-The workflow below builds `ostensible`, installs third-party test dependencies into `.venv` without an editable `.pth` back to the checkout (for `src/` layouts, set `pythonpath = ["src"]` in `pyproject.toml` or `pythonpath = src` in `pytest.ini`), writes the `cantfail-report/3` JSON report, and fails the job if any static finding, whole-file `decorative_candidate`, or individual `decorative_candidate` function inside a mixed test file is detected.
+The workflow below builds `ostensible`, installs third-party test dependencies into `.venv` without an editable `.pth` back to the checkout (for `src/` layouts, set `pythonpath = ["src"]` in `pyproject.toml` or `pythonpath = src` in `pytest.ini`), writes the `ostensible-report/3` JSON report, and fails the job if any static finding, whole-file `decorative_candidate`, or individual `decorative_candidate` function inside a mixed test file is detected.
 
 ```yaml
 name: decorative-tests
