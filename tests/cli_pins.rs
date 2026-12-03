@@ -85,8 +85,12 @@ fn test_an_extra_positional_is_a_usage_refusal() {
 
 #[test]
 fn test_an_abbreviated_flag_stands_for_the_flag() {
+    // Amendment the first to PORT29 carries this pin's token
+    // from --j to --js. The token --j resolves to two flags
+    // once --jobs stands in the flag set, and --js resolves
+    // to --json alone, the pin's claim standing unchanged.
     let demo = demo_project();
-    let output = door(&[&demo, "--tim", "5", "--j"]);
+    let output = door(&[&demo, "--tim", "5", "--js"]);
     assert_eq!(output.status.code(), Some(0));
     assert!(stdout_text(&output).starts_with('{'));
 }
