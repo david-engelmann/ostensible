@@ -14,16 +14,22 @@ pub fn script(shell: &str) -> Option<&'static str> {
 const BASH: &str = "\
 # bash completion for ostensible
 _ostensible() {
-    local cur prev
+    local cur prev line
+    COMPREPLY=()
     cur=\"${COMP_WORDS[COMP_CWORD]}\"
     if [ \"$COMP_CWORD\" -gt 0 ]; then
         prev=\"${COMP_WORDS[COMP_CWORD-1]}\"
     else
         prev=\"\"
     fi
+    if [[ \"$cur\" == --*=* ]]; then
+        prev=\"${cur%%=*}\"
+        cur=\"${cur#*=}\"
+    fi
     case \"$prev\" in
         --python)
-            mapfile -t COMPREPLY < <(compgen -f -- \"$cur\")
+            while IFS= read -r line; do COMPREPLY+=(\"$line\"); done < <(compgen -f -- \"$cur\")
+            compopt -o filenames 2>/dev/null || true
             return 0
             ;;
         --timeout|--jobs)
@@ -38,7 +44,8 @@ _ostensible() {
         COMPREPLY=( $(compgen -W \"--help --json --timeout --python --check --version --jobs --completions\" -- \"$cur\") )
         return 0
     fi
-    mapfile -t COMPREPLY < <(compgen -d -- \"$cur\")
+    while IFS= read -r line; do COMPREPLY+=(\"$line\"); done < <(compgen -d -- \"$cur\")
+    compopt -o filenames 2>/dev/null || true
     return 0
 }
 complete -F _ostensible ostensible
@@ -52,11 +59,11 @@ _ostensible() {
         '(-h --help)'{-h,--help}'[show help and exit]' \\
         '(-V --version)'{-V,--version}'[print the version and exit]' \\
         '--json[print the report as JSON instead of text]' \\
-        '--timeout[timeout in seconds per test file run]:seconds:' \\
-        '--python[interpreter path that runs pytest]:interpreter:_files' \\
+        '--timeout=[timeout in seconds per test file run]:seconds:' \\
+        '--python=[interpreter path that runs pytest]:interpreter:_files' \\
         '--check[exit 1 on static findings or decorative candidates]' \\
-        '--jobs[worker thread count for analysis runs]:workers:' \\
-        '--completions[print a shell completion script and exit]:shell:(bash zsh fish powershell)' \\
+        '--jobs=[worker thread count for analysis runs]:workers:' \\
+        '--completions=[print a shell completion script and exit]:shell:(bash zsh fish powershell)' \\
         ':project directory:_files -/'
 }
 
@@ -67,11 +74,11 @@ const FISH: &str = "\
 complete -c ostensible -s h -l help -d \"show help and exit\"
 complete -c ostensible -s V -l version -d \"print the version and exit\"
 complete -c ostensible -l json -d \"print the report as JSON instead of text\"
-complete -c ostensible -l timeout -r -d \"timeout in seconds per test file run\"
+complete -c ostensible -l timeout -x -d \"timeout in seconds per test file run\"
 complete -c ostensible -l python -r -d \"interpreter path that runs pytest\"
 complete -c ostensible -l check -d \"exit 1 on static findings or decorative candidates\"
-complete -c ostensible -l jobs -r -d \"worker thread count for analysis runs\"
-complete -c ostensible -l completions -r -a \"bash zsh fish powershell\" -d \"print a shell completion script and exit\"
+complete -c ostensible -l jobs -x -d \"worker thread count for analysis runs\"
+complete -c ostensible -l completions -x -a \"bash zsh fish powershell\" -d \"print a shell completion script and exit\"
 ";
 
 const POWERSHELL: &str = "\
@@ -102,7 +109,8 @@ Register-ArgumentCompleter -CommandName ostensible -ScriptBlock {
     if ($previous -and $previous.Extent.Text -eq '--python') {
         Get-ChildItem -Path \"$wordToComplete*\" -ErrorAction SilentlyContinue |
             ForEach-Object {
-                [System.Management.Automation.CompletionResult]::new($_.FullName, $_.Name, 'ParameterValue', $_.FullName)
+                $val = if ($_.FullName -match '\s') { \"'$($_.FullName)'\" } else { $_.FullName }
+                [System.Management.Automation.CompletionResult]::new($val, $_.Name, 'ParameterValue', $_.FullName)
             }
         return
     }
@@ -116,7 +124,8 @@ Register-ArgumentCompleter -CommandName ostensible -ScriptBlock {
     }
     Get-ChildItem -Directory -Path \"$wordToComplete*\" -ErrorAction SilentlyContinue |
         ForEach-Object {
-            [System.Management.Automation.CompletionResult]::new($_.FullName, $_.Name, 'ParameterValue', $_.FullName)
+            $val = if ($_.FullName -match '\s') { \"'$($_.FullName)'\" } else { $_.FullName }
+            [System.Management.Automation.CompletionResult]::new($val, $_.Name, 'ParameterValue', $_.FullName)
         }
 }
 ";

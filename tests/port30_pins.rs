@@ -36,6 +36,7 @@ fn scratch(slug: &str) -> PathBuf {
 
 fn door(args: &[&str]) -> (i32, String, String) {
     let output = Command::new(env!("CARGO_BIN_EXE_ostensible"))
+        .env_remove("VIRTUAL_ENV")
         .args(args)
         .output()
         .expect("ostensible runs");
@@ -152,10 +153,12 @@ fn test_unparseable_and_non_utf8_python_files_do_not_abort_valid_analysis() {
     fs::write(proj.join("binary_blob.py"), [0xff, 0xfe, 0x00, b'\n'])
         .expect("non-utf8 source writes");
     fs::write(
-        proj.join("test_broken.py"),
+        proj.join("test_broken_syntax.py"),
         "def test_bad(:\n    assert True\n",
     )
     .expect("broken test writes");
+    fs::write(proj.join("test_bad_utf8.py"), [0xff, 0xfe, 0x00, b'\n'])
+        .expect("non-utf8 test writes");
 
     let analysis = analyse_project(&proj, 20.0, Path::new("python3"))
         .expect("valid sibling tests still analyse cleanly");

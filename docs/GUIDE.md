@@ -20,7 +20,7 @@ For releases cut from `v0.20.0` onward on Linux (`x86_64`, `aarch64`) and macOS 
 curl -fsSL https://raw.githubusercontent.com/david-engelmann/ostensible/main/install.sh | sh
 ```
 
-Pin a specific release tag that carries release archives by setting `OSTENSIBLE_VERSION` (for example `OSTENSIBLE_VERSION=v0.20.0`). Because `install.sh` does not edit shell profile files, ensure `$HOME/.local/bin` (or your custom `$OSTENSIBLE_INSTALL_DIR`) stands on `PATH` in your shell (`export PATH="$HOME/.local/bin:$PATH"`). On Windows (`x86_64-pc-windows-msvc`), download the `.zip` archive and its `.sha256` file from the GitHub Releases page.
+Pin a specific release tag that carries release archives by setting `OSTENSIBLE_VERSION` (for example `OSTENSIBLE_VERSION=v0.25.0`). Because `install.sh` does not edit shell profile files, ensure `$HOME/.local/bin` (or your custom `$OSTENSIBLE_INSTALL_DIR`) stands on `PATH` in your shell (`export PATH="$HOME/.local/bin:$PATH"`). On Windows (`x86_64-pc-windows-msvc`), download the `.zip` archive and its `.sha256` file from the GitHub Releases page.
 
 ## Preparing Your Python Environment
 
@@ -41,7 +41,7 @@ Make sure `pytest` imports the code under test from each temporary scratch copy 
 
 On Windows, a project `.venv` or an active `VIRTUAL_ENV` is found through `Scripts\python.exe`, so no `python3.exe` alias is needed. Only the last fallback runs `python3` from `PATH`, which on a machine without Python can reach the Microsoft Store `python3.exe` stub, so pass `--python` when no virtual environment is present.
 
-Test discovery and the scratch copies skip the directories `.venv`, `venv`, `env`, `.tox`, `.nox`, `.mypy_cache`, `.ruff_cache`, `node_modules`, `build`, `dist`, and `site-packages`, as well as dot-prefixed subdirectories inside `<project>`, while allowing `<project>` itself to live anywhere on disk. Individual `.py` files inside the project whose bytes are not valid UTF-8 or whose syntax does not parse are skipped during project analysis rather than aborting sibling test files.
+Both test discovery and scratch copying skip `.venv`, `venv`, `env`, `.tox`, `.nox`, `.mypy_cache`, `.ruff_cache`, `node_modules`, `build`, `dist`, and `site-packages`. Scratch copies additionally skip `__pycache__`, `.git`, `.pytest_cache`, and `.pyc` files while preserving other dot-prefixed configuration directories, whereas test and source discovery skips dot-prefixed subdirectories inside `<project>` while allowing `<project>` itself to live anywhere on disk. Individual `.py` files inside `<project>` whose bytes are not valid UTF-8 or whose syntax does not parse are skipped during project analysis rather than aborting sibling test files.
 
 ## Command Line Interface
 
