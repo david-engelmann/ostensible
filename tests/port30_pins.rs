@@ -152,8 +152,34 @@ fn test_unparseable_and_non_utf8_python_files_do_not_abort_valid_analysis() {
         .expect("broken syntax source writes");
     fs::write(proj.join("binary_blob.py"), [0xff, 0xfe, 0x00, b'\n'])
         .expect("non-utf8 source writes");
-    fs::write(proj.join("conftest.py"), "def broken_fixture(:\n    pass\n")
-        .expect("broken conftest writes");
+    let deep_expr = ["1"; 345].join(" + ");
+    let scanner_deep_conftest = format!(
+        "import pytest\nfrom unittest.mock import Mock\n\n@pytest.fixture\ndef deep_mock():\n    m = Mock()\n    m.run.return_value = {deep_expr}\n    return m\n"
+    );
+    assert!(
+        ostensible::pyscan::scan_source(
+            "",
+            "conftest.py",
+            None,
+            Some(std::slice::from_ref(&scanner_deep_conftest)),
+        )
+        .is_err(),
+        "deep conftest fixture must exceed scanner unparse bound"
+    );
+    fs::write(proj.join("conftest.py"), &scanner_deep_conftest)
+        .expect("scanner-refused conftest writes");
+    let broken_sub = proj.join("broken_sub");
+    fs::create_dir_all(&broken_sub).unwrap();
+    fs::write(
+        broken_sub.join("conftest.py"),
+        "def broken_fixture(:\n    pass\n",
+    )
+    .expect("broken sub conftest writes");
+    fs::write(
+        broken_sub.join("test_sub.py"),
+        "def test_sub_broken(:\n    pass\n",
+    )
+    .expect("broken sub test writes");
     fs::write(
         proj.join("test_broken_syntax.py"),
         "def test_bad(:\n    assert True\n",
@@ -171,14 +197,17 @@ fn test_unparseable_and_non_utf8_python_files_do_not_abort_valid_analysis() {
 
     assert!(ostensible::pyscan::scan_source("def bad(:\n", "bad.py", None, None).is_err());
     assert!(ostensible::pyselect::selectable_test_items("def bad(:\n", None).is_err());
-    assert!(ostensible::generate_mutants("def bad(:\n", "bad.py").is_err());
+    assert!(ostensible::generate_mutants("def bad(:\n").is_err());
 
     let analysis = analyse_project(&proj, 20.0, Path::new("python3"))
         .expect("valid sibling tests still analyse cleanly");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(proj.join("unreadable_mod.py"), fs::Permissions::from_mode(0o644));
+        let _ = fs::set_permissions(
+            proj.join("unreadable_mod.py"),
+            fs::Permissions::from_mode(0o644),
+        );
     }
     let _ = fs::remove_dir_all(&root);
 
@@ -310,6 +339,9 @@ fn test_chained_relative_symlink_cannot_escape_scratch_directory() {
         .expect("analysis runs with chained escape link stripped");
     let _ = fs::remove_dir_all(&root);
     assert_eq!(analysis.verdicts.len(), 1);
-    assert!(analysis.verdicts[0].baseline_ok, "escaped_dir symlink must not exist inside scratch");
+    assert!(
+        analysis.verdicts[0].baseline_ok,
+        "escaped_dir symlink must not exist inside scratch"
+    );
     assert!(analysis.verdicts[0].outcomes.iter().any(|o| o.killed));
 }

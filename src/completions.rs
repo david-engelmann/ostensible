@@ -109,7 +109,7 @@ Register-ArgumentCompleter -CommandName ostensible -ScriptBlock {
     if ($previous -and $previous.Extent.Text -eq '--python') {
         Get-ChildItem -Path \"$wordToComplete*\" -ErrorAction SilentlyContinue |
             ForEach-Object {
-                $val = if ($_.FullName -match '\s') { \"'$($_.FullName)'\" } else { $_.FullName }
+                $val = if ($_.FullName -match '\\s') { \"'$($_.FullName)'\" } else { $_.FullName }
                 [System.Management.Automation.CompletionResult]::new($val, $_.Name, 'ParameterValue', $_.FullName)
             }
         return
@@ -124,7 +124,7 @@ Register-ArgumentCompleter -CommandName ostensible -ScriptBlock {
     }
     Get-ChildItem -Directory -Path \"$wordToComplete*\" -ErrorAction SilentlyContinue |
         ForEach-Object {
-            $val = if ($_.FullName -match '\s') { \"'$($_.FullName)'\" } else { $_.FullName }
+            $val = if ($_.FullName -match '\\s') { \"'$($_.FullName)'\" } else { $_.FullName }
             [System.Management.Automation.CompletionResult]::new($val, $_.Name, 'ParameterValue', $_.FullName)
         }
 }
