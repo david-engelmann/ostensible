@@ -6,7 +6,7 @@
   
   <rect x="24" y="88" width="143" height="196" rx="12" fill="#ffffff" stroke="#ded8ce" stroke-width="1.3"/>
   <text x="36" y="114" fill="#57534e" font-family="'SFMono-Regular', ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700">01</text>
-  <text x="36" y="144" fill="#1c1917" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="14" font-weight="750">deadgate</text>
+  <text x="36" y="144" fill="#1c1917" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="14" font-weight="750">stillgate</text>
   <text x="36" y="168" fill="#1c1917" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700">Did it run?</text>
   <line x1="36" y1="180" x2="155" y2="180" stroke="#ded8ce" stroke-width="1"/>
   <text x="36" y="202" fill="#57534e" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5"><tspan x="36" dy="0">Reconciles required</tspan><tspan x="36" dy="16">checks, workflows,</tspan><tspan x="36" dy="16">and run history</tspan></text>
@@ -33,7 +33,7 @@
   <text x="648" y="144" fill="#1c1917" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="14" font-weight="750">canaryfield</text>
   <text x="648" y="168" fill="#1c1917" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700">Does CI catch bugs?</text>
   <line x1="648" y1="180" x2="767" y2="180" stroke="#ded8ce" stroke-width="1"/>
-  <text x="648" y="202" fill="#57534e" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5"><tspan x="648" dy="0">Plants 200 defect</tspan><tspan x="648" dy="16">classes to score</tspan><tspan x="648" dy="16">gate catch rates</tspan></text>
+  <text x="648" y="202" fill="#57534e" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5"><tspan x="648" dy="0">Plants 260+ defect</tspan><tspan x="648" dy="16">classes to score</tspan><tspan x="648" dy="16">gate catch rates</tspan></text>
   <rect x="789" y="88" width="143" height="196" rx="12" fill="#ffffff" stroke="#ded8ce" stroke-width="1.3"/>
   <text x="801" y="114" fill="#57534e" font-family="'SFMono-Regular', ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700">06</text>
   <text x="801" y="144" fill="#1c1917" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="14" font-weight="750">greenharvest</text>

@@ -24,9 +24,9 @@ Pin a specific release tag that carries release archives by setting `OSTENSIBLE_
 
 ## Preparing Your Python Environment
 
-Ostensible runs `<interpreter> -m pytest -q -p no:cacheprovider` inside temporary scratch copies of the target project. The interpreter is chosen in this order, and a choice whose interpreter file does not exist falls through to the next.
+Ostensible runs `<interpreter> -m pytest -q -p no:cacheprovider` inside temporary scratch copies of the target project. When `--python PATH` is supplied, that interpreter is used directly without falling through. Otherwise, the environment-derived candidates below are checked in order, and a candidate whose interpreter file does not exist falls through to the next.
 
-1. The path given by `--python PATH`, used exactly as named.
+1. The path given by `--python PATH`, used directly without fallback.
 2. The project's own virtual environment, `<project>/.venv/bin/python3` (`<project>\.venv\Scripts\python.exe` on Windows).
 3. The active virtual environment named by a non-empty `VIRTUAL_ENV`, at `bin/python3` under it (`Scripts\python.exe` on Windows).
 4. `python3` on `PATH`.
@@ -41,12 +41,12 @@ Make sure `pytest` imports the code under test from each temporary scratch copy 
 
 On Windows, a project `.venv` or an active `VIRTUAL_ENV` is found through `Scripts\python.exe`, so no `python3.exe` alias is needed. Only the last fallback runs `python3` from `PATH`, which on a machine without Python can reach the Microsoft Store `python3.exe` stub, so pass `--python` when no virtual environment is present.
 
-Test discovery and the scratch copies skip the directories `.venv`, `venv`, `env`, `.tox`, `.nox`, `.mypy_cache`, `.ruff_cache`, `node_modules`, `build`, `dist`, and `site-packages`, so an in-project virtual environment under any of those names is never scanned or copied. Clone target projects outside hidden dot-prefixed parent folders so source discovery walks your project cleanly.
+Test discovery and the scratch copies skip the directories `.venv`, `venv`, `env`, `.tox`, `.nox`, `.mypy_cache`, `.ruff_cache`, `node_modules`, `build`, `dist`, and `site-packages`, as well as dot-prefixed subdirectories inside `<project>`, while allowing `<project>` itself to live anywhere on disk. Individual `.py` files inside the project whose bytes are not valid UTF-8 or whose syntax does not parse are skipped during project analysis rather than aborting sibling test files.
 
 ## Command Line Interface
 
 ```
-usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] <project>
+usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] [--completions SHELL] <project>
 ```
 
 Options
@@ -57,19 +57,21 @@ Options
 - `--python PATH` The interpreter that runs every `pytest` run. Without it the interpreter is resolved as described in the previous section.
 - `--check` Print the report unchanged, then exit `1` if it carries at least one static finding or at least one test file verdict of `decorative_candidate`, and `0` if it carries neither.
 - `-V`, `--version` Print `ostensible` and the version on one line and exit `0`.
+- `--jobs N` Run independent baseline and mutant `pytest` invocations across `N` worker threads (default `1`).
+- `--completions SHELL` Print a shell completion script for `bash`, `zsh`, `fish`, or `powershell` to standard output and exit `0`.
 - `<project>` Path to the Python project directory to analyse.
 
 Exit codes
 
 - `0` Analysis completed (or `--help` or `--version` printed). Without `--check`, inspect `static_findings` and `verdicts` in the output to enforce policy in CI.
 - `1` Under `--check` only, the report carries a static finding or a `decorative_candidate` file verdict.
-- `2` Usage error (the error line names the offending argument), missing project directory, an interpreter that cannot import `pytest`, unreadable file, or unparseable Python source.
+- `2` Usage error (the error line names the offending argument), missing project directory, an interpreter that cannot import `pytest`, or unreadable directory walk.
 
 ## How Ostensible Evaluates a Suite
 
 ### 1. Collection Settings Discovery
 
-Before scanning or running tests, Ostensible walks upward from `<project>` to the filesystem root to locate the governing `pytest` configuration source across all seven `pytest 9.1.1` sources in precedence order (`pytest.toml`, `.pytest.toml`, `pytest.ini`, `.pytest.ini`, `pyproject.toml` carrying `[tool.pytest]` or `[tool.pytest.ini_options]`, `tox.ini`, and `setup.cfg`). Custom `python_files` patterns govern test file discovery, `python_functions` and `python_classes` prefix-or-glob patterns govern dynamic test item selection, and `python_functions` governs which functions and methods inside discovered test files are inspected by the static scan (`python_classes` does not filter static scanning). When non-default settings are active, the report records them alongside their source location.
+Before scanning or running tests, Ostensible walks upward from `<project>` to the filesystem root to locate the governing `pytest` configuration source across all seven `pytest 9.1.1` sources in precedence order (`pytest.toml`, `.pytest.toml`, `pytest.ini`, `.pytest.ini`, `pyproject.toml` carrying `[tool.pytest]` or `[tool.pytest.ini_options]`, `tox.ini`, and `setup.cfg`). Custom `python_files` patterns govern test file discovery, `python_functions` and `python_classes` prefix-or-glob patterns govern dynamic test item selection, and `python_functions` governs which functions and methods inside discovered test files are inspected by the static scan (`python_classes` does not filter static scanning). When non-default settings are active, the report records them alongside their source location (`"project root"` or a relative parent walk such as `".."`).
 
 ### 2. Static Tautology Scan
 
@@ -128,6 +130,9 @@ name: decorative-tests
 on:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   ostensible:
     runs-on: ubuntu-latest
@@ -144,7 +149,7 @@ jobs:
         run: cargo install --git https://github.com/david-engelmann/ostensible --locked
       - name: Audit suite for decorative tests
         run: |
-          PATH="$PWD/.venv/bin:$PATH" ostensible --json . > ostensible-report.json
+          PATH="$PWD/.venv/bin:$PATH" ostensible --json "$PWD" > ostensible-report.json
           python3 - <<'PY'
           import json, pathlib, sys
           report = json.loads(pathlib.Path("ostensible-report.json").read_text())
@@ -167,4 +172,4 @@ jobs:
           PY
 ```
 
-The Python step also fails on a `decorative_candidate` function inside a mixed test file. To gate only on static findings and whole-file `decorative_candidate` verdicts, replace both commands in that step with `ostensible --check .`, which exits `1` on either. Because `.venv` sits in the project root, ostensible resolves `.venv/bin/python3` on its own, so the `PATH` prefix is optional.
+The Python step also fails on a `decorative_candidate` function inside a mixed test file. To gate only on static findings and whole-file `decorative_candidate` verdicts, replace both commands in that step with `ostensible --check "$PWD"`, which exits `1` on either. Because `.venv` sits in the project root, ostensible resolves `.venv/bin/python3` on its own, so the `PATH` prefix is optional.

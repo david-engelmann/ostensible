@@ -2,7 +2,7 @@
 
 ## Does a `can_fail` verdict prove a test is thorough?
 
-No, and every text report states that explicitly at the footer. Killing one mutant from the fixed four-operator panel proves the test is *not purely decorative* against that panel, whereas `canaryfield` evaluates broad defect-class catch rates across 200 seeded defect patterns.
+No, and every text report states that explicitly at the footer. Killing one mutant from the fixed four-operator panel proves the test is *not purely decorative* against that panel, whereas `canaryfield` evaluates broad defect-class catch rates across 260+ seeded defect patterns.
 
 ## Why does the report schema say `cantfail-report/3`?
 

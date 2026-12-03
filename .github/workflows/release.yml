@@ -4,9 +4,6 @@ on:
   push:
     tags:
       - "v*"
-  release:
-    types:
-      - published
   workflow_dispatch:
     inputs:
       release_tag:
@@ -110,7 +107,7 @@ jobs:
       - name: Check formatting
         run: cargo fmt --check
       - name: Run linter
-        run: cargo clippy --all-targets
+        run: cargo clippy --all-targets -- -D warnings
       - name: Verify crate packaging when manifest carries full crates.io metadata and excludes
         run: |
           python - <<'PY'
@@ -188,7 +185,7 @@ jobs:
           PY
           cargo build --release --locked --bin ostensible --target "$TARGET_TRIPLE"
           python - <<'PY'
-          import hashlib, os, pathlib, tarfile, tomllib, zipfile
+          import gzip, hashlib, os, pathlib, tarfile, tomllib, zipfile
           ver = tomllib.loads(pathlib.Path("Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
           tag = os.environ.get("EFFECTIVE_TAG", "").strip() or f"v{ver}"
           target = os.environ["TARGET_TRIPLE"]
@@ -203,6 +200,7 @@ jobs:
               ti.gid = 0
               ti.uname = ""
               ti.gname = ""
+              ti.mtime = 0
               return ti
           if kind == "zip":
               archive_path = out_dir / f"{stem}.zip"
@@ -212,10 +210,12 @@ jobs:
                   zf.write("README.md", arcname="README.md")
           else:
               archive_path = out_dir / f"{stem}.tar.gz"
-              with tarfile.open(archive_path, "w:gz") as tf:
-                  tf.add(bin_path, arcname=exe, filter=clean_tarinfo)
-                  tf.add("LICENSE", arcname="LICENSE", filter=clean_tarinfo)
-                  tf.add("README.md", arcname="README.md", filter=clean_tarinfo)
+              with archive_path.open("wb") as raw_fh:
+                  with gzip.GzipFile(filename="", mode="wb", fileobj=raw_fh, mtime=0) as gz_fh:
+                      with tarfile.open(mode="w", fileobj=gz_fh) as tf:
+                          tf.add(bin_path, arcname=exe, filter=clean_tarinfo)
+                          tf.add("LICENSE", arcname="LICENSE", filter=clean_tarinfo)
+                          tf.add("README.md", arcname="README.md", filter=clean_tarinfo)
           digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
           (out_dir / f"{archive_path.name}.sha256").write_text(f"{digest}  {archive_path.name}\n", encoding="utf-8")
           PY
@@ -291,6 +291,7 @@ jobs:
       - name: Verify published release archive installs cleanly via install.sh
         env:
           PUBLISHED_TAG: ${{ needs.resolve.outputs.tag }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
           TMP_SH="$(mktemp)"

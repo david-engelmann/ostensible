@@ -54,7 +54,11 @@ TARGET="${ARCH_PART}-${OS_PART}"
 
 if [ "$VERSION" = "latest" ]; then
     API_URL="${OSTENSIBLE_RELEASES_API:-https://api.github.com/repos/${REPO}/releases/latest}"
-    TAG="$(curl -fsSL "$API_URL" | tr ',' '\n' | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+    if [ -n "${GITHUB_TOKEN:-}" ]; then
+        TAG="$(curl -fsSL -H "Authorization: Bearer ${GITHUB_TOKEN}" "$API_URL" | tr ',' '\n' | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+    else
+        TAG="$(curl -fsSL "$API_URL" | tr ',' '\n' | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+    fi
     if [ -z "$TAG" ]; then
         echo "ostensible install error, could not resolve latest release tag from $API_URL" >&2
         exit 1

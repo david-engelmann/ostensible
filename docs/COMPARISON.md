@@ -19,4 +19,4 @@ Line and branch coverage measure whether a test *executed* statements in your mo
 ## Why Pair Ostensible with Canaryfield?
 
 - **Ostensible** is **test-centric**. For each test function on a pull request, it asks whether any small source mutation can turn *that test* red, catching decorative tests before they enter the suite.
-- **Canaryfield** is **harness-centric**. Across the entire CI pipeline (tests, typecheckers, linters, custom review gates), it plants 200 realistic defect classes to measure which defects your combined gates catch and which sail past.
+- **Canaryfield** is **harness-centric**. Across the entire CI pipeline (tests, typecheckers, linters, custom review gates), it plants 260+ realistic defect classes to measure which defects your combined gates catch and which sail past.
