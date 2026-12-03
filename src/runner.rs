@@ -187,7 +187,14 @@ fn conftest_chain(project: &Path, test_file: &Path) -> Result<Vec<String>> {
         let candidate = folder.join("conftest.py");
         if candidate.is_file() {
             if let Ok(source) = read_text(&candidate) {
-                if crate::pyparse::parse_module(&source).is_ok() {
+                if crate::pyscan::scan_source(
+                    "",
+                    "conftest.py",
+                    None,
+                    Some(std::slice::from_ref(&source)),
+                )
+                .is_ok()
+                {
                     sources.push(source);
                 }
             }
@@ -275,6 +282,9 @@ fn copy_tree(root_from: &Path, root_to: &Path, from: &Path, to: &Path) -> Result
             if name.ends_with(".pyc") {
                 continue;
             }
+            if name.ends_with(".py") && std::fs::File::open(entry.path()).is_err() {
+                continue;
+            }
             std::fs::copy(entry.path(), &destination)
                 .map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
         } else if kind.is_symlink() {
@@ -344,28 +354,24 @@ fn copy_link(root_from: &Path, root_to: &Path, from: &Path, to: &Path) -> Result
     } else {
         from.parent().unwrap_or(root_from).join(&spelled)
     };
-    let resolved = settle_lexical(&joined);
-    if let Ok(relative) = resolved.strip_prefix(root_from) {
-        let carried = if spelled.is_absolute() {
-            root_to.join(relative)
-        } else {
+    let root_canon = canonicalize_deepest_ancestor(root_from);
+    let target_canon = canonicalize_deepest_ancestor(&joined);
+    if let Ok(relative) = target_canon.strip_prefix(&root_canon) {
+        let lexical_rel = settle_lexical(&joined)
+            .strip_prefix(root_from)
+            .ok()
+            .map(|p| p.to_path_buf());
+        let carried = if !spelled.is_absolute() && lexical_rel.as_deref() == Some(relative) {
             spelled.clone()
+        } else {
+            root_to.join(relative)
         };
         std::os::unix::fs::symlink(&carried, to)
             .map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
         return Ok(());
     }
-    if spelled.is_absolute() {
-        let canon_resolved = canonicalize_deepest_ancestor(&resolved);
-        if let Ok(relative) = canon_resolved.strip_prefix(root_from) {
-            let carried = root_to.join(relative);
-            std::os::unix::fs::symlink(&carried, to)
-                .map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
-            return Ok(());
-        }
-    }
-    if resolved.is_file() {
-        std::fs::copy(&resolved, to)
+    if target_canon.is_file() {
+        std::fs::copy(&target_canon, to)
             .map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
     }
     Ok(())
