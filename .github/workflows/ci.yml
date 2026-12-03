@@ -42,7 +42,7 @@ jobs:
           command: check
 
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     env:
       PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
     steps:
