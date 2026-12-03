@@ -72,6 +72,7 @@ fn mixed_project(root: &Path) -> PathBuf {
     project
 }
 
+// Mechanical consequence of PORT30-4 adding [--completions SHELL] to USAGE.
 const USAGE_LINE: &str = "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] [--completions SHELL] <project>";
 
 fn refusal_text(cause: &str) -> String {

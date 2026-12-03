@@ -63,6 +63,7 @@ fn test_the_cli_reference_names_every_flag() {
         "--check",
         "--version",
         "-V",
+        // Mechanical consequence of PORT29 and PORT30-4 adding --jobs and --completions.
         "--jobs",
         "--completions",
     ] {

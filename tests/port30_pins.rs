@@ -152,6 +152,8 @@ fn test_unparseable_and_non_utf8_python_files_do_not_abort_valid_analysis() {
         .expect("broken syntax source writes");
     fs::write(proj.join("binary_blob.py"), [0xff, 0xfe, 0x00, b'\n'])
         .expect("non-utf8 source writes");
+    fs::write(proj.join("conftest.py"), "def broken_fixture(:\n    pass\n")
+        .expect("broken conftest writes");
     fs::write(
         proj.join("test_broken_syntax.py"),
         "def test_bad(:\n    assert True\n",
@@ -159,9 +161,25 @@ fn test_unparseable_and_non_utf8_python_files_do_not_abort_valid_analysis() {
     .expect("broken test writes");
     fs::write(proj.join("test_bad_utf8.py"), [0xff, 0xfe, 0x00, b'\n'])
         .expect("non-utf8 test writes");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let unread = proj.join("unreadable_mod.py");
+        fs::write(&unread, "x = 1\n").unwrap();
+        let _ = fs::set_permissions(&unread, fs::Permissions::from_mode(0o000));
+    }
+
+    assert!(ostensible::pyscan::scan_source("def bad(:\n", "bad.py", None, None).is_err());
+    assert!(ostensible::pyselect::selectable_test_items("def bad(:\n", None).is_err());
+    assert!(ostensible::generate_mutants("def bad(:\n", "bad.py").is_err());
 
     let analysis = analyse_project(&proj, 20.0, Path::new("python3"))
         .expect("valid sibling tests still analyse cleanly");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(proj.join("unreadable_mod.py"), fs::Permissions::from_mode(0o644));
+    }
     let _ = fs::remove_dir_all(&root);
 
     assert_eq!(analysis.verdicts.len(), 1);
@@ -263,4 +281,35 @@ fn test_demo_reports_stay_byte_identical_under_port30() {
     let (c2, out_json, _) = door(&["--json", &demo]);
     assert_eq!(c2, 0);
     assert_eq!(out_json, expected_json);
+}
+
+#[cfg(unix)]
+#[test]
+fn test_chained_relative_symlink_cannot_escape_scratch_directory() {
+    let root = scratch("chained-sym");
+    let outside_dir = root.join("outside-secret-dir");
+    fs::create_dir_all(&outside_dir).unwrap();
+    fs::write(outside_dir.join("secret.py"), "SECRET = 99\n").unwrap();
+
+    let proj = root.join("proj");
+    fs::create_dir_all(proj.join("a/b/c")).unwrap();
+    std::os::unix::fs::symlink("../../..", proj.join("a/b/c/root_alias")).unwrap();
+    std::os::unix::fs::symlink(
+        "a/b/c/root_alias/../outside-secret-dir",
+        proj.join("escaped_dir"),
+    )
+    .unwrap();
+    fs::write(proj.join("calc.py"), "def inc(x):\n    return x + 1\n").unwrap();
+    fs::write(
+        proj.join("test_calc.py"),
+        "import pathlib\nfrom calc import inc\n\n\ndef test_no_escape():\n    p = pathlib.Path(__file__).parent / 'escaped_dir'\n    assert not p.exists() and not p.is_symlink()\n    assert inc(1) == 2\n",
+    )
+    .unwrap();
+
+    let analysis = analyse_project(&proj, 20.0, Path::new("python3"))
+        .expect("analysis runs with chained escape link stripped");
+    let _ = fs::remove_dir_all(&root);
+    assert_eq!(analysis.verdicts.len(), 1);
+    assert!(analysis.verdicts[0].baseline_ok, "escaped_dir symlink must not exist inside scratch");
+    assert!(analysis.verdicts[0].outcomes.iter().any(|o| o.killed));
 }
