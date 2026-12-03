@@ -2,11 +2,11 @@
 
 ## Supported Versions
 
-Security fixes land on the latest `0.19.x` and subsequent `0.x` release line on `main`. Earlier tags do not receive backported patches.
+Security fixes land on the latest `0.25.x` and subsequent `0.x` release line on `main`. Earlier tags do not receive backported patches.
 
 ## Security Model
 
-Ostensible parses Python source files and `pytest` configuration files with its own pure-Rust readers without executing code during static scanning or configuration discovery. Dynamic mutation evaluation invokes `python3 -m pytest` inside temporary scratch copies of the target project, meaning **running Ostensible executes the target repository's test suite and imported code under the current user account**. Only run dynamic analysis on untrusted repositories inside an isolated container or sandbox, and never commit real credentials or private paths into synthetic test fixtures.
+Ostensible parses Python source files and `pytest` configuration files with its own pure-Rust readers without executing code during static scanning or configuration discovery. Dynamic mutation evaluation invokes `<interpreter> -m pytest` inside temporary scratch copies of the target project, meaning **running Ostensible executes the target repository's test suite and imported code under the current user account**. Only run dynamic analysis on untrusted repositories inside an isolated container or sandbox, and never commit real credentials or private paths into synthetic test fixtures.
 
 ## Reporting a Vulnerability
 

@@ -103,6 +103,8 @@ jobs:
               print(f"::warning::Tag {tag} differs from committed Cargo.toml v{ver}, binary build will stamp {tag[1:]} and crates.io publish will be skipped")
           PY
       - name: Run the Rust test suite
+        env:
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
         run: cargo test --locked
       - name: Check formatting
         run: cargo fmt --check
@@ -205,9 +207,11 @@ jobs:
           if kind == "zip":
               archive_path = out_dir / f"{stem}.zip"
               with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-                  zf.write(bin_path, arcname=exe)
-                  zf.write("LICENSE", arcname="LICENSE")
-                  zf.write("README.md", arcname="README.md")
+                  for src_p, arc_n, mode in ((bin_path, exe, 0o755), (pathlib.Path("LICENSE"), "LICENSE", 0o644), (pathlib.Path("README.md"), "README.md", 0o644)):
+                      zi = zipfile.ZipInfo(arc_n, date_time=(2026, 1, 1, 0, 0, 0))
+                      zi.compress_type = zipfile.ZIP_DEFLATED
+                      zi.external_attr = (mode & 0xFFFF) << 16
+                      zf.writestr(zi, src_p.read_bytes())
           else:
               archive_path = out_dir / f"{stem}.tar.gz"
               with archive_path.open("wb") as raw_fh:
