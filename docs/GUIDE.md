@@ -46,7 +46,7 @@ Test discovery and the scratch copies skip the directories `.venv`, `venv`, `env
 ## Command Line Interface
 
 ```
-usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] <project>
+usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] <project>
 ```
 
 Options
@@ -57,6 +57,7 @@ Options
 - `--python PATH` The interpreter that runs every `pytest` run. Without it the interpreter is resolved as described in the previous section.
 - `--check` Print the report unchanged, then exit `1` if it carries at least one static finding or at least one test file verdict of `decorative_candidate`, and `0` if it carries neither.
 - `-V`, `--version` Print `ostensible` and the version on one line and exit `0`.
+- `--jobs N` Run the independent baseline and mutant runs across `N` worker threads (a positive integer, default `1`). The report is identical whatever the worker count.
 - `<project>` Path to the Python project directory to analyse.
 
 Exit codes
