@@ -29,7 +29,7 @@ For each discovered test file, Ostensible pairs stem-matching source modules (`t
 
 ### 4. Scratch-Copy Baseline and Mutant Runner (`src/runner.rs`)
 
-Ostensible itself never modifies `<project>` in place. It copies the project (and any parent governing config file) into temporary scratch directories, runs passing baseline items first (`python3 -m pytest -q -p no:cacheprovider`), and evaluates each mutant inside a fresh scratch copy under the bounded `--timeout` deadline (note that scratch copies are not an OS filesystem sandbox around target `pytest` code).
+Ostensible itself never modifies `<project>` in place. It copies the project (and any parent governing config file) into temporary scratch directories, runs passing baseline items first (`<interpreter> -m pytest -q -p no:cacheprovider`, with the interpreter from `--python` or resolved from the project `.venv`, `VIRTUAL_ENV`, then `python3`), and evaluates each mutant inside a fresh scratch copy under the bounded `--timeout` deadline (note that scratch copies are not an OS filesystem sandbox around target `pytest` code).
 
 ### 5. Verdict Rollup and Deterministic Renderer (`src/model.rs`, `src/report.rs`)
 
