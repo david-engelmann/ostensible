@@ -1,16 +1,14 @@
 //! ostensible asks whether a test can fail.
 //!
-//! This crate is the Rust port of the Python package of the same
-//! name, built slice by slice against the landed Python, which
-//! stands as the behavioural specification. The crate carries
-//! the report reading whole, the collection settings reading
-//! whole, the static scan whole with the Python source parser
-//! it carries, and the mutant generation whole. The execution
-//! machinery stands ported under PORT10 and the command line
-//! under PORT11, and no Python stands in the implementation
-//! from PORT11 on.
+//! Pure-Rust static tautology scanner (`mock_return_value`,
+//! `self_comparison`, and `constant_assert`) and batched
+//! four-family `pytest` mutation panel (`return_none`,
+//! `compare_invert`, `bool_negate`, and `constant_shift`) for
+//! Python repositories, emitting deterministic `cantfail-report/3`
+//! text and JSON reports.
 
 pub mod cli;
+pub mod completions;
 pub mod globmatch;
 pub mod ini;
 pub mod jsonvalue;

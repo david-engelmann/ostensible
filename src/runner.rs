@@ -124,6 +124,8 @@ fn discover(project: &Path, settings: &CollectionSettings) -> Result<(Vec<PathBu
     let mut sources: Vec<PathBuf> = Vec::new();
     for path in all {
         let dotted = path
+            .strip_prefix(project)
+            .unwrap_or(&path)
             .components()
             .any(|part| part.as_os_str().to_string_lossy().starts_with('.'));
         if dotted {
@@ -184,7 +186,11 @@ fn conftest_chain(project: &Path, test_file: &Path) -> Result<Vec<String>> {
     for folder in folders.iter().rev() {
         let candidate = folder.join("conftest.py");
         if candidate.is_file() {
-            sources.push(read_text(&candidate)?);
+            if let Ok(source) = read_text(&candidate) {
+                if crate::pyparse::parse_module(&source).is_ok() {
+                    sources.push(source);
+                }
+            }
         }
     }
     Ok(sources)
@@ -308,6 +314,28 @@ fn settle_lexical(path: &Path) -> PathBuf {
 /// scratch names a path outside the scratch. Off Unix a
 /// symlink stands uncopied, as it stood before the slice.
 #[cfg(unix)]
+fn canonicalize_deepest_ancestor(path: &Path) -> PathBuf {
+    let mut cursor = path;
+    let mut tail: Vec<std::ffi::OsString> = Vec::new();
+    loop {
+        if let Ok(canon) = std::fs::canonicalize(cursor) {
+            let mut rebuilt = canon;
+            for part in tail.into_iter().rev() {
+                rebuilt.push(part);
+            }
+            return rebuilt;
+        }
+        match (cursor.file_name(), cursor.parent()) {
+            (Some(name), Some(parent)) => {
+                tail.push(name.to_os_string());
+                cursor = parent;
+            }
+            _ => return path.to_path_buf(),
+        }
+    }
+}
+
+#[cfg(unix)]
 fn copy_link(root_from: &Path, root_to: &Path, from: &Path, to: &Path) -> Result<()> {
     let spelled = std::fs::read_link(from)
         .map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
@@ -326,6 +354,15 @@ fn copy_link(root_from: &Path, root_to: &Path, from: &Path, to: &Path) -> Result
         std::os::unix::fs::symlink(&carried, to)
             .map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
         return Ok(());
+    }
+    if spelled.is_absolute() {
+        let canon_resolved = canonicalize_deepest_ancestor(&resolved);
+        if let Ok(relative) = canon_resolved.strip_prefix(root_from) {
+            let carried = root_to.join(relative);
+            std::os::unix::fs::symlink(&carried, to)
+                .map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
+            return Ok(());
+        }
     }
     if resolved.is_file() {
         std::fs::copy(&resolved, to)
@@ -695,9 +732,12 @@ fn file_mutants(test_file: &Path, sources: &[PathBuf], project: &Path) -> Result
     let mut jobs = Vec::new();
     for source_file in paired_sources(test_file, sources) {
         let relative_source = source_file.strip_prefix(project).unwrap_or(&source_file);
-        let text = read_text(&source_file)?;
-        let generated =
-            generate_mutants(&text).map_err(|refusal| RunnerError::new(&refusal.message))?;
+        let Ok(text) = read_text(&source_file) else {
+            continue;
+        };
+        let Ok(generated) = generate_mutants(&text) else {
+            continue;
+        };
         for mutant in generated {
             jobs.push(MutantJob {
                 relative_source: relative_source.to_path_buf(),
@@ -812,6 +852,33 @@ pub fn analyse_project(
     analyse_project_with_jobs(project, timeout_seconds, interpreter, 1)
 }
 
+fn relative_ancestor_label(project: &Path, ancestor: &Path) -> String {
+    let mut steps = 0usize;
+    let mut cursor = project;
+    while let Some(parent) = cursor.parent() {
+        steps += 1;
+        if parent == ancestor {
+            return vec![".."; steps].join("/");
+        }
+        cursor = parent;
+    }
+    if let Ok(canon_ancestor) = std::fs::canonicalize(ancestor) {
+        if canon_ancestor == project {
+            return "project root".to_string();
+        }
+        let mut canon_steps = 0usize;
+        let mut canon_cursor = project;
+        while let Some(parent) = canon_cursor.parent() {
+            canon_steps += 1;
+            if parent == canon_ancestor {
+                return vec![".."; canon_steps].join("/");
+            }
+            canon_cursor = parent;
+        }
+    }
+    "..".to_string()
+}
+
 /// Analyse one project directory across at most the named
 /// number of worker threads, the surface PORT29-4 states
 /// beside analyse_project, which stands as its one worker
@@ -838,27 +905,30 @@ pub fn analyse_project_with_jobs(
         if !settings.non_defaults().is_empty() {
             settings_source = Some(match parent {
                 Some(parent) if parent == project => "project root".to_string(),
-                Some(parent) => parent.to_string_lossy().into_owned(),
+                Some(parent) => relative_ancestor_label(&project, &parent),
                 None => "project root".to_string(),
             });
         }
     }
-    let (test_files, sources) = discover(&project, &settings)?;
+    let (discovered_tests, sources) = discover(&project, &settings)?;
 
     let mut static_findings = Vec::new();
-    for test_file in &test_files {
+    let mut test_files: Vec<PathBuf> = Vec::new();
+    let mut prepared: Vec<(String, Vec<String>)> = Vec::new();
+    for test_file in &discovered_tests {
+        let Ok(source_text) = read_text(test_file) else {
+            continue;
+        };
+        let Ok(items) = selectable_test_items(&source_text, Some(&settings)) else {
+            continue;
+        };
         let display = relative_posix(test_file, &project);
         let chain = conftest_chain(&project, test_file)?;
-        let findings = scan_file(test_file, &display, Some(&settings), Some(&chain))
-            .map_err(|refusal| RunnerError::new(&refusal.message))?;
+        let Ok(findings) = scan_file(test_file, &display, Some(&settings), Some(&chain)) else {
+            continue;
+        };
         static_findings.extend(findings);
-    }
-
-    let mut prepared: Vec<(String, Vec<String>)> = Vec::new();
-    for test_file in &test_files {
-        let source_text = read_text(test_file)?;
-        let items = selectable_test_items(&source_text, Some(&settings))
-            .map_err(|refusal| RunnerError::new(&refusal.message))?;
+        test_files.push(test_file.clone());
         prepared.push((source_text, items));
     }
 
