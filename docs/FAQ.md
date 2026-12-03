@@ -19,3 +19,7 @@ Ostensible itself never modifies `<project>` in place. Static scanning reads sou
 ## Can I run Ostensible on untrusted code safely?
 
 Static scanning parses Python syntax in pure Rust without executing any Python code. Dynamic evaluation runs `pytest` on the target repository under the chosen interpreter (`--python`, the project `.venv`, the active `VIRTUAL_ENV`, or `python3` on `PATH`), which executes the target's test suite and imports as your OS user, so run dynamic evaluation on untrusted code inside an isolated container or VM.
+
+## Does Ostensible catch tests that an AI coding agent wrote only to look covered?
+
+It catches the two shapes the tool can read. The static scan names assertions that cannot fail as written, such as a mock checked against its own configured value, a value compared to itself, or an asserted constant. The mutation panel names tests that stay green under every applicable mutant of the code they stand over. The bundled `examples/demo_project` shows both on one mock based test, and the Operator Guide walks through the report. A decorative test that makes a real call and asserts something weak can still pass the panel, so read a `can_fail` verdict as "not purely decorative" and no more.
