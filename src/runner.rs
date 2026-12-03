@@ -353,13 +353,35 @@ fn resolve_deepest_ancestor(path: &Path) -> Option<PathBuf> {
 }
 
 #[cfg(unix)]
+fn stays_within_root_lexically(root_from: &Path, base: &Path, spelled: &Path) -> bool {
+    use std::path::Component;
+    let Ok(mut rel_cursor) = base.strip_prefix(root_from).map(Path::to_path_buf) else {
+        return false;
+    };
+    for part in spelled.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !rel_cursor.pop() {
+                    return false;
+                }
+            }
+            Component::Normal(name) => rel_cursor.push(name),
+            Component::RootDir | Component::Prefix(_) => return false,
+        }
+    }
+    true
+}
+
+#[cfg(unix)]
 fn copy_link(root_from: &Path, root_to: &Path, from: &Path, to: &Path) -> Result<()> {
     let spelled = std::fs::read_link(from)
         .map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
+    let base = from.parent().unwrap_or(root_from);
     let joined = if spelled.is_absolute() {
         spelled.clone()
     } else {
-        from.parent().unwrap_or(root_from).join(&spelled)
+        base.join(&spelled)
     };
     let Some(root_canon) = resolve_deepest_ancestor(root_from) else {
         return Ok(());
@@ -372,7 +394,10 @@ fn copy_link(root_from: &Path, root_to: &Path, from: &Path, to: &Path) -> Result
             .strip_prefix(root_from)
             .ok()
             .map(|p| p.to_path_buf());
-        let carried = if !spelled.is_absolute() && lexical_rel.as_deref() == Some(relative) {
+        let carried = if !spelled.is_absolute()
+            && stays_within_root_lexically(root_from, base, &spelled)
+            && lexical_rel.as_deref() == Some(relative)
+        {
             spelled.clone()
         } else {
             root_to.join(relative)

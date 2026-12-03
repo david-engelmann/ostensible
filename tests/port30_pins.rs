@@ -145,7 +145,7 @@ fn test_unparseable_and_non_utf8_python_files_do_not_abort_valid_analysis() {
     fs::write(proj.join("calc.py"), "def step(x):\n    return x + 1\n").expect("valid source");
     fs::write(
         proj.join("test_calc.py"),
-        "from calc import step\n\n\ndef test_step():\n    assert step(2) == 3\n",
+        "from calc import step\nif False:\n    import broken_syntax, binary_blob\n\n\ndef test_step():\n    assert step(2) == 3\n",
     )
     .expect("valid test");
     fs::write(proj.join("broken_syntax.py"), "def oops(:\n    pass\n")
@@ -334,10 +334,11 @@ fn test_chained_relative_symlink_cannot_escape_scratch_directory() {
     )
     .unwrap();
     std::os::unix::fs::symlink("missing_internal.py", proj.join("dangling_internal")).unwrap();
+    std::os::unix::fs::symlink("../proj/calc.py", proj.join("reenter_calc.py")).unwrap();
     fs::write(proj.join("calc.py"), "def inc(x):\n    return x + 1\n").unwrap();
     fs::write(
         proj.join("test_calc.py"),
-        "import pathlib\nfrom calc import inc\n\n\ndef test_no_escape():\n    here = pathlib.Path(__file__).parent\n    p = here / 'escaped_dir'\n    u = here / 'unresolved_parent_escape'\n    d = here / 'dangling_internal'\n    assert not p.exists() and not p.is_symlink()\n    assert not u.exists() and not u.is_symlink()\n    assert d.is_symlink()\n    assert inc(1) == 2\n",
+        "import os, pathlib\nfrom calc import inc\n\n\ndef test_no_escape():\n    here = pathlib.Path(__file__).parent\n    p = here / 'escaped_dir'\n    u = here / 'unresolved_parent_escape'\n    d = here / 'dangling_internal'\n    r = here / 'reenter_calc.py'\n    assert not p.exists() and not p.is_symlink()\n    assert not u.exists() and not u.is_symlink()\n    assert d.is_symlink()\n    assert r.is_symlink() and os.path.realpath(r) == os.path.realpath(here / 'calc.py')\n    assert inc(1) == 2\n",
     )
     .unwrap();
 
