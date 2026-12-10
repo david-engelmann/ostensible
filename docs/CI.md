@@ -1,6 +1,6 @@
 # GitHub Actions and CI Integration
 
-Ostensible ships a reusable composite GitHub Action (`david-engelmann/ostensible@v0.26.0`) and works directly inside existing CI jobs after your project installs dependencies and starts services.
+Ostensible ships a reusable composite GitHub Action (`david-engelmann/ostensible@v0.26.1`) and works directly inside existing CI jobs after your project installs dependencies and starts services.
 
 ## Reusable Composite Action (`action.yml`)
 
@@ -28,7 +28,7 @@ jobs:
           python3 -m venv .venv
           .venv/bin/pip install pytest -r requirements-dev.txt
       - name: Audit changed pytest files
-        uses: david-engelmann/ostensible@v0.26.0
+        uses: david-engelmann/ostensible@v0.26.1
         with:
           changed: origin/${{ github.base_ref }}
           budget: "180"
@@ -38,7 +38,7 @@ jobs:
           json-out: ostensible-report.json
 ```
 
-When `summary` is `"true"` (the default), the action writes a per-file verdict table to `$GITHUB_STEP_SUMMARY` and sets outputs `exit-code`, `static-findings`, `decorative-candidates`, `budget-exhausted`, and `json-report`.
+When `summary` is `"true"` (the default), the action writes a per-file verdict table to `$GITHUB_STEP_SUMMARY` and sets outputs `exit-code`, `static-findings`, `decorative-candidates`, `budget-exhausted`, and `json-report`. Note that `--changed` requires git commit history for `git merge-base`, so keep `fetch-depth: 0` on `actions/checkout` in PR workflows. Under `--budget`, unjudged files stop as `inconclusive` (`"reason": "budget_exhausted"`) while completed static findings or `decorative_candidate` verdicts still exit `1` under `--check`.
 
 ## Running Inside an Existing CI Job
 

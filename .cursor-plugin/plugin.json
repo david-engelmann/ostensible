@@ -1,7 +1,7 @@
 {
   "name": "ostensible",
   "displayName": "ostensible",
-  "version": "0.26.0",
+  "version": "0.26.1",
   "description": "Mutate code under test and scan mock tautologies to convict pytest tests that cannot fail.",
   "author": {
     "name": "david-engelmann"

@@ -12,7 +12,7 @@ Top-level object keys (sorted lexicographically, 2-space indented)
 - `collection_settings_source` Optional string present when non-default settings apply, set to `"project root"` when governed at `<project>` or the relative parent walk (`".."`, `"../.."`, and so on) when inherited from above `<project>`.
 - `project` String directory name of `<project>`.
 - `schema` Always `"ostensible-report/3"`.
-- `scope` Optional object present when `--changed` or `--file` scoped the run, carrying `files` (list of relative test paths) and optional `base` (git ref).
+- `scope` Optional object present when `--changed` or `--file` scoped the run, carrying `files` (list of relative test paths), optional `base` (git ref), and optional `base_sha` (resolved 40-character merge-base or verified base commit SHA).
 - `static_findings` Array of static tautology objects carrying
   - `detail` Human-readable explanation naming the literal or expression.
   - `kind` One of `"mock_return_value"`, `"self_comparison"`, or `"constant_assert"`.
@@ -24,7 +24,8 @@ Top-level object keys (sorted lexicographically, 2-space indented)
   - `no_tests` Boolean (`true` when `whole_file` fallback encountered `pytest` exit code `5`).
   - `partial_selection` Boolean indicating partial item selection.
   - `path` Relative path to the test file.
-  - `status` File rollup verdict (`"can_fail"`, `"decorative_candidate"`, `"baseline_failed"`, `"inconclusive"`, or `"no_applicable_mutants"`).
+  - `reason` Optional string present when `--budget` exhausted before the file completed and its status is `inconclusive` (`"budget_exhausted"`).
+  - `status` File rollup verdict (`"can_fail"`, `"decorative_candidate"`, `"baseline_failed"`, `"inconclusive"`, or `"no_applicable_mutants"`). Under `--check`, only completed findings or `decorative_candidate` files fail at `1`, while partial `budget_exhausted` files stay at `0`.
   - `surviving_mutants` Subset of `mutants` whose `result` is `"survived"`.
   - `test_functions` Ordered list of selectable item names discovered in the file.
   - `whole_file` Boolean (`true` when zero selectable functions/methods stood in the file and whole-file fallback ran).

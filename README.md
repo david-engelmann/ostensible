@@ -19,7 +19,7 @@
   <a href="https://github.com/david-engelmann/ostensible/blob/main/docs/EXAMPLES.md">Examples</a> |
   <a href="https://github.com/david-engelmann/ostensible/blob/main/docs/ARCHITECTURE.md">Architecture</a> |
   <a href="https://github.com/david-engelmann/ostensible/blob/main/docs/FORMATS.md">Wire Formats</a> |
-  <a href="https://github.com/david-engelmann/ostensible/releases/tag/v0.26.0">Releases</a>
+  <a href="https://github.com/david-engelmann/ostensible/releases/tag/v0.26.1">Releases</a>
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
   <a href="https://david-engelmann.github.io/ostensible/playground/"><img src="https://img.shields.io/badge/playground-WASM-f43f5e" alt="WASM Playground"></a>
   <a href="https://crates.io/crates/ostensible"><img src="https://img.shields.io/crates/v/ostensible.svg" alt="crates.io"></a>
   <a href="https://docs.rs/ostensible"><img src="https://img.shields.io/docsrs/ostensible" alt="docs.rs"></a>
-  <a href="https://github.com/david-engelmann/ostensible/releases/tag/v0.26.0"><img src="https://img.shields.io/badge/release-v0.26.0-be123c" alt="Release v0.26.0"></a>
+  <a href="https://github.com/david-engelmann/ostensible/releases/tag/v0.26.1"><img src="https://img.shields.io/badge/release-v0.26.1-be123c" alt="Release v0.26.1"></a>
   <a href="https://github.com/david-engelmann/ostensible/blob/main/Cargo.toml"><img src="https://img.shields.io/badge/MSRV-1.80-informational" alt="MSRV 1.80"></a>
   <a href="https://github.com/david-engelmann/ostensible/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License"></a>
 </p>

@@ -41,7 +41,51 @@ jobs:
           cp -R examples/demo_project "$TMP_WORK/demo_project"
           OUT_TXT="$TMP_WORK/out.txt"
           (cd "$TMP_WORK" && "$GITHUB_WORKSPACE/target/release/ostensible" demo_project > "$OUT_TXT")
-          diff -u examples/demo_report.txt "$OUT_TXT"
+          DIFF_ARGS="examples/demo_report.txt"
+          diff -u "$DIFF_ARGS" "$OUT_TXT"
+      - name: Verify existing-CI workflow doc example on split test/code fixture
+        run: |
+          TMP_CI="$(mktemp -d)"
+          trap 'rm -rf "$TMP_CI"' EXIT
+          mkdir -p "$TMP_CI/code" "$TMP_CI/test"
+          cat > "$TMP_CI/pyproject.toml" <<'EOF'
+          [tool.pytest.ini_options]
+          pythonpath = ["code"]
+          testpaths = ["test"]
+          markers = ["smoke: quick check"]
+          EOF
+          cat > "$TMP_CI/code/service.py" <<'EOF'
+          def compute(x):
+              return x + 10
+          EOF
+          cat > "$TMP_CI/test/conftest.py" <<'EOF'
+          import os, pytest
+          @pytest.fixture
+          def service_token():
+              val = os.environ.get("SERVICE_READY")
+              assert val == "yes"
+              return val
+          EOF
+          cat > "$TMP_CI/test/test_service.py" <<'EOF'
+          import pytest
+          from service import compute
+          @pytest.mark.smoke
+          def test_smoke(service_token):
+              assert service_token == "yes"
+              assert compute(5) == 15
+          EOF
+          OUT_JSON="$TMP_CI/report.json"
+          SERVICE_READY=yes "$GITHUB_WORKSPACE/target/release/ostensible" \
+            --pytest-arg=-m \
+            --pytest-arg=smoke \
+            --check \
+            --json \
+            "$TMP_CI" > "$OUT_JSON"
+          python - "$OUT_JSON" <<'PY'
+          import json, pathlib, sys
+          doc = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          assert doc["verdicts"][0]["status"] == "can_fail", doc
+          PY
       - name: Check the Rust formatting
         run: cargo fmt --check
       - name: Run the Rust lints
@@ -91,4 +135,4 @@ jobs:
               shutil.copyfile(exe, alias)
           PY
       - name: Run cross-platform Rust suites on Windows
-        run: cargo test --locked --lib --bins --test port31_pins --test port30_pins --test cli_door_pins --test cli_pins --test interpreter_pins --test readme_pins --test exclusion_pins --test batch_pins
+        run: cargo test --locked --lib --bins --test port32_pins --test port31_pins --test port30_pins --test cli_door_pins --test cli_pins --test interpreter_pins --test readme_pins --test exclusion_pins --test batch_pins
