@@ -16,6 +16,7 @@
 pub enum JsonValue {
     Str(String),
     Int(i64),
+    Float(f64),
     Bool(bool),
     List(Vec<JsonValue>),
     Object(Vec<(String, JsonValue)>),
@@ -53,6 +54,18 @@ fn write_value(value: &JsonValue, level: usize, out: &mut String) {
     match value {
         JsonValue::Str(text) => escape_json_string(text, out),
         JsonValue::Int(number) => out.push_str(&number.to_string()),
+        JsonValue::Float(number) => {
+            if number.is_finite() {
+                let s = format!("{number}");
+                if s.contains('.') || s.contains('e') || s.contains('E') {
+                    out.push_str(&s);
+                } else {
+                    out.push_str(&format!("{s}.0"));
+                }
+            } else {
+                out.push_str("null");
+            }
+        }
         JsonValue::Bool(flag) => out.push_str(if *flag { "true" } else { "false" }),
         JsonValue::List(items) => {
             if items.is_empty() {

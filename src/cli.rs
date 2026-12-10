@@ -23,13 +23,16 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use crate::report::{to_json, to_text};
-use crate::runner::{analyse_project_with_jobs, pytest_importable};
+use crate::runner::{
+    analyse_project_with_options, cleanup_active_resources, install_signal_handlers,
+    interrupted_signal, pytest_importable, AnalysisOptions,
+};
 
 /// The one line every usage refusal prints.
 pub const USAGE: &str =
-    "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] [--completions SHELL] <project>";
+    "usage: ostensible [--json] [--timeout SECONDS] [--budget SECONDS] [--python PATH] [--changed BASE] [--file PATH] [--pytest-arg ARG] [--check] [--version] [--jobs N] [--completions SHELL] <project>";
 
-const HELP: &str = "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] [--completions SHELL] <project>
+const HELP: &str = "usage: ostensible [--json] [--timeout SECONDS] [--budget SECONDS] [--python PATH] [--changed BASE] [--file PATH] [--pytest-arg ARG] [--check] [--version] [--jobs N] [--completions SHELL] <project>
 
 Name the tests that no mutation in a fixed panel can turn red.
 
@@ -37,18 +40,26 @@ options:
   -h, --help  show this help and exit
   --json  print the report as JSON instead of text
   --timeout SECONDS  the timeout in seconds for each single test file run, standing at 30 where no flag gives it
+  --budget SECONDS  total wall-clock budget in seconds across the run before marking unjudged files inconclusive
   --python PATH  the interpreter that runs the tests, standing resolved from the project and the environment where no flag gives it
+  --changed BASE  judge only test files added or modified against git ref BASE and mutate only their imported sources
+  --file PATH  judge only the named test file and its imported sources (repeatable)
+  --pytest-arg ARG  forward an extra argument to each pytest invocation (repeatable)
   --check  exit at one where the report carries a static finding or a decorative candidate and at zero where it carries neither
   -V, --version  print the version and exit
   --jobs N  run the independent runs of the analysis across N worker threads, standing at one where no flag gives it
   --completions SHELL  print a shell completion script for bash, zsh, fish, or powershell and exit
 ";
 
-const LONG_FLAGS: [&str; 8] = [
+const LONG_FLAGS: [&str; 12] = [
     "--help",
     "--json",
     "--timeout",
+    "--budget",
     "--python",
+    "--changed",
+    "--file",
+    "--pytest-arg",
     "--check",
     "--version",
     "--jobs",
@@ -64,7 +75,11 @@ enum Parsed {
         project_text: String,
         json: bool,
         timeout: f64,
+        budget: Option<f64>,
         python: Option<String>,
+        changed: Option<String>,
+        files: Vec<PathBuf>,
+        pytest_args: Vec<String>,
         check: bool,
         jobs: usize,
     },
@@ -142,11 +157,24 @@ fn read_jobs(text: &str) -> Option<usize> {
     }
 }
 
+fn read_budget(text: &str) -> Option<f64> {
+    let value = read_timeout(text)?;
+    if value.is_finite() && value > 0.0 {
+        Some(value)
+    } else {
+        None
+    }
+}
+
 fn parse(args: &[OsString]) -> Parsed {
     let mut project: Option<(PathBuf, String)> = None;
     let mut json = false;
     let mut timeout: f64 = 30.0;
+    let mut budget: Option<f64> = None;
     let mut python: Option<String> = None;
+    let mut changed: Option<String> = None;
+    let mut files: Vec<PathBuf> = Vec::new();
+    let mut pytest_args: Vec<String> = Vec::new();
     let mut check = false;
     let mut jobs: usize = 1;
     let mut deferred_cause: Option<String> = None;
@@ -247,6 +275,7 @@ fn parse(args: &[OsString]) -> Parsed {
                     check = true;
                 }
                 _ => {
+                    let allow_option_value = matched[0] == "--pytest-arg";
                     let value = match inline {
                         Some(value) => value,
                         None => {
@@ -258,7 +287,9 @@ fn parse(args: &[OsString]) -> Parsed {
                             }
                             let next = &args[index];
                             match next.to_str() {
-                                Some(next_text) if !is_option_like(next_text) => {
+                                Some(next_text)
+                                    if allow_option_value || !is_option_like(next_text) =>
+                                {
                                     index += 1;
                                     next_text.to_string()
                                 }
@@ -278,6 +309,16 @@ fn parse(args: &[OsString]) -> Parsed {
                                 return refusal(
                                     &deferred_cause,
                                     format!("argument --timeout: invalid float value {value}"),
+                                );
+                            }
+                        }
+                    } else if matched[0] == "--budget" {
+                        match read_budget(&value) {
+                            Some(parsed) => budget = Some(parsed),
+                            None => {
+                                return refusal(
+                                    &deferred_cause,
+                                    format!("argument --budget: invalid float value {value}"),
                                 );
                             }
                         }
@@ -307,6 +348,24 @@ fn parse(args: &[OsString]) -> Parsed {
                             }
                         };
                         return Parsed::Completions(shell);
+                    } else if matched[0] == "--changed" {
+                        if value.trim().is_empty() {
+                            return refusal(
+                                &deferred_cause,
+                                "argument --changed: expected non-empty base ref".to_string(),
+                            );
+                        }
+                        changed = Some(value);
+                    } else if matched[0] == "--file" {
+                        if value.trim().is_empty() {
+                            return refusal(
+                                &deferred_cause,
+                                "argument --file: expected non-empty path".to_string(),
+                            );
+                        }
+                        files.push(PathBuf::from(value));
+                    } else if matched[0] == "--pytest-arg" {
+                        pytest_args.push(value);
                     } else {
                         python = Some(value);
                     }
@@ -334,7 +393,11 @@ fn parse(args: &[OsString]) -> Parsed {
             project_text,
             json,
             timeout,
+            budget,
             python,
+            changed,
+            files,
+            pytest_args,
             check,
             jobs,
         },
@@ -370,7 +433,11 @@ pub fn run(args: &[OsString]) -> i32 {
             project_text,
             json,
             timeout,
+            budget,
             python,
+            changed,
+            files,
+            pytest_args,
             check,
             jobs,
         } => {
@@ -386,8 +453,20 @@ pub fn run(args: &[OsString]) -> i32 {
                 );
                 return 2;
             }
-            match analyse_project_with_jobs(&project, timeout, &interpreter, jobs) {
+            install_signal_handlers();
+            let options = AnalysisOptions {
+                jobs,
+                budget_seconds: budget,
+                changed_base: changed,
+                test_files: files,
+                pytest_args,
+            };
+            match analyse_project_with_options(&project, timeout, &interpreter, &options) {
                 Ok(analysis) => {
+                    if let Some(sig) = interrupted_signal() {
+                        cleanup_active_resources();
+                        return 128 + sig;
+                    }
                     if json {
                         println!("{}", to_json(&analysis));
                     } else {
@@ -406,6 +485,10 @@ pub fn run(args: &[OsString]) -> i32 {
                     }
                 }
                 Err(error) => {
+                    if let Some(sig) = interrupted_signal() {
+                        cleanup_active_resources();
+                        return 128 + sig;
+                    }
                     eprintln!("{}", error.message);
                     2
                 }

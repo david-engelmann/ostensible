@@ -423,18 +423,25 @@ impl From<TokenError> for ParseError {
 /// bound of 4,000 cannot exhaust the stack of the thread
 /// that called the parse.
 pub fn parse_module(source: &str) -> Result<Module, ParseError> {
-    let outcome = std::thread::scope(|scope| {
-        let handle = std::thread::Builder::new()
-            .stack_size(512 * 1024 * 1024)
-            .spawn_scoped(scope, || parse_module_inner(source));
-        match handle {
-            Ok(joined) => joined.join(),
-            Err(_) => Err(Box::new(()) as Box<dyn std::any::Any + Send>),
+    #[cfg(target_arch = "wasm32")]
+    {
+        return parse_module_inner(source);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let outcome = std::thread::scope(|scope| {
+            let handle = std::thread::Builder::new()
+                .stack_size(512 * 1024 * 1024)
+                .spawn_scoped(scope, || parse_module_inner(source));
+            match handle {
+                Ok(joined) => joined.join(),
+                Err(_) => Err(Box::new(()) as Box<dyn std::any::Any + Send>),
+            }
+        });
+        match outcome {
+            Ok(result) => result,
+            Err(payload) => std::panic::resume_unwind(payload),
         }
-    });
-    match outcome {
-        Ok(result) => result,
-        Err(payload) => std::panic::resume_unwind(payload),
     }
 }
 

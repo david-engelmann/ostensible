@@ -6,9 +6,9 @@
 //! order the Python reading tries them.
 
 use crate::globmatch::fnmatchcase;
-use crate::ini::{load_ini, IniLoad};
+use crate::ini::{load_ini, parse_ini, IniLoad};
 use crate::pyvalue::{py_str, PyValue};
-use crate::toml::load_toml;
+use crate::toml::{load_toml, parse_toml};
 use std::path::{Path, PathBuf};
 
 /// The three naming settings, in the order the module states
@@ -149,8 +149,8 @@ fn settings_from_parser(parser: &crate::ini::IniFile, section: &str) -> Collecti
     settings
 }
 
-fn ini_source(path: &Path, section: &str, always: bool) -> Option<CollectionSettings> {
-    let parser = match load_ini(path) {
+fn ini_load_from_str(load: IniLoad, section: &str, always: bool) -> Option<CollectionSettings> {
+    let parser = match load {
         IniLoad::Refused => return Some(CollectionSettings::default()),
         IniLoad::Parsed(parser) => parser,
     };
@@ -164,10 +164,13 @@ fn ini_source(path: &Path, section: &str, always: bool) -> Option<CollectionSett
     Some(settings_from_parser(&parser, section))
 }
 
-fn pytest_toml_source(path: &Path) -> CollectionSettings {
-    let data = match load_toml(path) {
-        Some(data) => data,
-        None => return CollectionSettings::default(),
+fn ini_source(path: &Path, section: &str, always: bool) -> Option<CollectionSettings> {
+    ini_load_from_str(load_ini(path), section, always)
+}
+
+fn pytest_toml_data(data: Option<PyValue>) -> CollectionSettings {
+    let Some(data) = data else {
+        return CollectionSettings::default();
     };
     let empty = PyValue::Table(Vec::new());
     let table = data.get("pytest").unwrap_or(&empty);
@@ -177,10 +180,13 @@ fn pytest_toml_source(path: &Path) -> CollectionSettings {
     settings_from_table(table)
 }
 
-fn pyproject_source(path: &Path) -> Option<CollectionSettings> {
-    let data = match load_toml(path) {
-        Some(data) => data,
-        None => return Some(CollectionSettings::default()),
+fn pytest_toml_source(path: &Path) -> CollectionSettings {
+    pytest_toml_data(load_toml(path))
+}
+
+fn pyproject_data(data: Option<PyValue>) -> Option<CollectionSettings> {
+    let Some(data) = data else {
+        return Some(CollectionSettings::default());
     };
     let tool = data.get("tool");
     if let Some(tool) = tool {
@@ -215,6 +221,30 @@ fn pyproject_source(path: &Path) -> Option<CollectionSettings> {
         return Some(settings_from_table(ini_options));
     }
     None
+}
+
+fn pyproject_source(path: &Path) -> Option<CollectionSettings> {
+    pyproject_data(load_toml(path))
+}
+
+/// Parse collection naming settings from an in-memory configuration file string
+/// (`pytest.toml`, `.pytest.toml`, `pytest.ini`, `.pytest.ini`, `pyproject.toml`,
+/// `tox.ini`, or `setup.cfg`) without touching the filesystem.
+pub fn parse_settings_str(filename: &str, text: &str) -> CollectionSettings {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return CollectionSettings::default();
+    }
+    match filename {
+        "pytest.toml" | ".pytest.toml" => pytest_toml_data(parse_toml(text).ok()),
+        "pytest.ini" | ".pytest.ini" => {
+            ini_load_from_str(parse_ini(text), "pytest", true).unwrap_or_default()
+        }
+        "pyproject.toml" => pyproject_data(parse_toml(text).ok()).unwrap_or_default(),
+        "tox.ini" => ini_load_from_str(parse_ini(text), "pytest", false).unwrap_or_default(),
+        "setup.cfg" => ini_load_from_str(parse_ini(text), "tool:pytest", false).unwrap_or_default(),
+        _ => CollectionSettings::default(),
+    }
 }
 
 /// The governing source of one folder, or None. The seven source

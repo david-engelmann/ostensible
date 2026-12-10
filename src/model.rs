@@ -222,6 +222,7 @@ pub struct FileVerdict {
     pub whole_file: bool,
     pub no_tests: bool,
     pub partial_selection: bool,
+    pub baseline_timed_out: bool,
 }
 
 impl FileVerdict {
@@ -249,6 +250,9 @@ impl FileVerdict {
         if self.whole_file {
             if self.no_tests {
                 return "no_applicable_mutants";
+            }
+            if self.baseline_timed_out {
+                return "inconclusive";
             }
             if !self.baseline_ok {
                 return "baseline_failed";
@@ -366,6 +370,10 @@ pub struct Analysis {
     pub verdicts: Vec<FileVerdict>,
     pub collection_settings: Vec<(String, Vec<String>)>,
     pub settings_source: Option<String>,
+    pub budget_seconds: Option<f64>,
+    pub budget_exhausted: bool,
+    pub scope_base: Option<String>,
+    pub scope_files: Vec<String>,
 }
 
 impl Analysis {
@@ -414,6 +422,29 @@ impl Analysis {
                     JsonValue::Str(source.clone()),
                 ));
             }
+        }
+        if let Some(secs) = self.budget_seconds {
+            pairs.push(("budget_seconds".to_string(), JsonValue::Float(secs)));
+            pairs.push((
+                "budget_exhausted".to_string(),
+                JsonValue::Bool(self.budget_exhausted),
+            ));
+        }
+        if self.scope_base.is_some() || !self.scope_files.is_empty() {
+            let mut scope_pairs = Vec::new();
+            if let Some(base) = &self.scope_base {
+                scope_pairs.push(("base".to_string(), JsonValue::Str(base.clone())));
+            }
+            scope_pairs.push((
+                "files".to_string(),
+                JsonValue::List(
+                    self.scope_files
+                        .iter()
+                        .map(|file| JsonValue::Str(file.clone()))
+                        .collect(),
+                ),
+            ));
+            pairs.push(("scope".to_string(), JsonValue::Object(scope_pairs)));
         }
         JsonValue::Object(pairs)
     }
