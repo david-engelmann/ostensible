@@ -29,21 +29,31 @@ if "\n## Status\n" in intro:
     intro = intro.split("\n## Status\n", 1)[0].rstrip() + "\n"
 intro = rewrite_media(intro)
 intro = intro.replace(blob_docs_prefix, "")
-for rdoc in ("SECURITY.md", "CONTRIBUTING.md", "CHANGELOG.md"):
+for rdoc in ("SECURITY.md", "CONTRIBUTING.md", "CHANGELOG.md", "ROADMAP.md", "CODE_OF_CONDUCT.md"):
     intro = intro.replace(blob_root_prefix + rdoc, rdoc)
 intro = intro.replace("(docs/", "(")
 (book_src / "introduction.md").write_text(intro, encoding="utf-8")
 
-for doc_name in ("GUIDE.md", "ARCHITECTURE.md", "FORMATS.md", "COMPARISON.md", "FAQ.md"):
+for doc_name in (
+    "GUIDE.md",
+    "CLI.md",
+    "CI.md",
+    "PLAYGROUND.md",
+    "EXAMPLES.md",
+    "ARCHITECTURE.md",
+    "BENCHMARKS.md",
+    "FORMATS.md",
+    "COMPARISON.md",
+    "FAQ.md",
+):
     txt = (root / "docs" / doc_name).read_text(encoding="utf-8")
     txt = rewrite_media(txt)
     txt = txt.replace(blob_docs_prefix, "")
-    txt = txt.replace("../SECURITY.md", "SECURITY.md")
-    txt = txt.replace("../CONTRIBUTING.md", "CONTRIBUTING.md")
-    txt = txt.replace("../CHANGELOG.md", "CHANGELOG.md")
+    for rdoc in ("SECURITY.md", "CONTRIBUTING.md", "CHANGELOG.md", "ROADMAP.md", "CODE_OF_CONDUCT.md"):
+        txt = txt.replace(f"../{rdoc}", rdoc)
     (book_src / doc_name).write_text(txt, encoding="utf-8")
 
-for root_doc in ("CHANGELOG.md", "SECURITY.md", "CONTRIBUTING.md"):
+for root_doc in ("CHANGELOG.md", "SECURITY.md", "CONTRIBUTING.md", "ROADMAP.md", "CODE_OF_CONDUCT.md"):
     txt = (root / root_doc).read_text(encoding="utf-8")
     (book_src / root_doc).write_text(txt, encoding="utf-8")
 PY

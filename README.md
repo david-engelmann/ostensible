@@ -13,80 +13,56 @@
 
 <p align="center">
   <a href="https://github.com/david-engelmann/ostensible/blob/main/docs/GUIDE.md"><b>Operator Guide</b></a> |
-  <a href="https://david-engelmann.github.io/ostensible/">Published Docs</a> |
-  <a href="https://github.com/david-engelmann/ostensible/tree/main/examples">Examples</a> |
+  <a href="https://david-engelmann.github.io/ostensible/playground/"><b>Live WASM Lab</b></a> |
+  <a href="https://github.com/david-engelmann/ostensible/blob/main/docs/CI.md">GitHub Action</a> |
+  <a href="https://david-engelmann.github.io/ostensible/">Handbook</a> |
+  <a href="https://github.com/david-engelmann/ostensible/blob/main/docs/EXAMPLES.md">Examples</a> |
   <a href="https://github.com/david-engelmann/ostensible/blob/main/docs/ARCHITECTURE.md">Architecture</a> |
   <a href="https://github.com/david-engelmann/ostensible/blob/main/docs/FORMATS.md">Wire Formats</a> |
-  <a href="https://github.com/david-engelmann/ostensible/blob/main/docs/COMPARISON.md">Comparison</a> |
-  <a href="https://github.com/david-engelmann/ostensible/blob/main/docs/FAQ.md">FAQ</a> |
-  <a href="https://github.com/david-engelmann/ostensible/releases">Releases</a>
+  <a href="https://github.com/david-engelmann/ostensible/releases/tag/v0.26.0">Releases</a>
 </p>
 
 <p align="center">
   <a href="https://github.com/david-engelmann/ostensible/actions/workflows/ci.yml"><img src="https://github.com/david-engelmann/ostensible/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://david-engelmann.github.io/ostensible/"><img src="https://img.shields.io/badge/docs-GitHub%20Pages-0284c7" alt="Published docs"></a>
+  <a href="https://david-engelmann.github.io/ostensible/"><img src="https://img.shields.io/badge/handbook-16%20chapters-e11d48" alt="Published handbook"></a>
+  <a href="https://david-engelmann.github.io/ostensible/playground/"><img src="https://img.shields.io/badge/playground-WASM-f43f5e" alt="WASM Playground"></a>
+  <a href="https://crates.io/crates/ostensible"><img src="https://img.shields.io/crates/v/ostensible.svg" alt="crates.io"></a>
+  <a href="https://docs.rs/ostensible"><img src="https://img.shields.io/docsrs/ostensible" alt="docs.rs"></a>
+  <a href="https://github.com/david-engelmann/ostensible/releases/tag/v0.26.0"><img src="https://img.shields.io/badge/release-v0.26.0-be123c" alt="Release v0.26.0"></a>
   <a href="https://github.com/david-engelmann/ostensible/blob/main/Cargo.toml"><img src="https://img.shields.io/badge/MSRV-1.80-informational" alt="MSRV 1.80"></a>
   <a href="https://github.com/david-engelmann/ostensible/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License"></a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/david-engelmann/ostensible/main/docs/media/hero-dark.svg">
+    <img src="https://raw.githubusercontent.com/david-engelmann/ostensible/main/docs/media/hero-light.svg" alt="ostensible static tautology scan and four-family mutation panel overview" width="900">
+  </picture>
+</p>
+
+<p align="center">
+  Try the compiled Rust Python 3.12 parser, static tautology scanner, and four-operator mutator directly in browser memory with zero server calls on the <a href="https://david-engelmann.github.io/ostensible/playground/"><b>Live WASM Tautology &amp; Mutation Lab</b></a> (six curated presets covering mock return chains, <code>conftest.py</code> yield fixtures, self-comparisons, and mutant line diffs).
 </p>
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/david-engelmann/ostensible/main/docs/media/money-shot.gif" alt="ostensible terminal showcase over synthetic examples" width="900">
 </p>
 
-<p align="center"><sub>Every terminal line above comes from running the ostensible release binary against examples/demo_project.</sub></p>
+<p align="center"><sub>Every terminal line above comes from running the compiled ostensible v0.26.0 release binary against examples/demo_project and examples/agent_written.</sub></p>
 
-## What this is
+## Run it in 30 seconds
 
-Agent written suites flood repos with tests that cannot fail for a real reason, including tests that assert a mock returns what the mock was told to return. Ostensible applies a fixed panel of small, fast mutations per test file and reports the tests that stayed green under every applicable mutant. A decorative test is named in plain language on the pull request, next to the mutant that walked through it. The boundary with its siblings is one sentence. Ostensible asks whether a test can fail, canaryfield asks whether the harness catches planted defects, greenharvest asks which tests earn their runtime.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/david-engelmann/ostensible/main/docs/media/how-it-works-dark.svg">
-    <img src="https://raw.githubusercontent.com/david-engelmann/ostensible/main/docs/media/how-it-works-light.svg" alt="How ostensible evaluates a pytest suite" width="900">
-  </picture>
-</p>
-
-## Scope
-
-| ostensible does | ostensible does not |
-| --- | --- |
-| Scan Python test files statically for assertions that only check a mock against its own configured value | Execute any Python during the static scan |
-| Apply a fixed panel of four mutation families (`return_none`, `compare_invert`, `bool_negate`, `constant_shift`) to the code under test in scratch copies | Modify your project in place (each mutant runs in a temporary copy) |
-| Name each test that stayed green under every applicable mutant, next to the mutants that walked through it | Claim that a surviving mutant proves a test worthless, or that a killed mutant proves it strong (verdicts cover this fixed panel only) |
-| Run `pytest` through the interpreter you name with `--python`, or through the one it resolves from the project | Sandbox the test suite it runs (use a container or VM for untrusted code) |
-| Print a text report or sorted-key JSON (`ostensible-report/3`) | Plant defects across real gates or rank tests by runtime value, which `canaryfield` and `greenharvest` do |
-
-## How It Works
-
-The tool reads the project without writing to it. The static scan reads the test files as text and names the assertions that cannot fail as written, the ones that check a mock against its own configured value, compare a value to itself, or assert a constant. For the dynamic reading the project is copied into a scratch tree, and the test suite runs there once as it stands to set the baseline. Each mutant of the fixed panel, return_none, compare_invert, bool_negate, and constant_shift, is then applied to the code under test in its own scratch copy, and the tests standing over the mutated function run again. A test that at least one mutant applies to, that stays green under every mutant that applies to it, with its baseline green, is named a decorative candidate, and the report names the mutants that walked through it beside the verdict. A test that no mutant applies to reads as having no applicable mutants.
-
-## Install
-
-Install from source with Cargo (Rust 1.80 or newer) or via `cargo-binstall` and the checksum-verifying installer script on releases carrying prebuilt archives (`v0.20.0` onward).
-
-```sh
-cargo install --git https://github.com/david-engelmann/ostensible --locked
-```
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/david-engelmann/ostensible/main/install.sh | sh
-export PATH="$HOME/.local/bin:$PATH"
-cargo binstall --git https://github.com/david-engelmann/ostensible ostensible
-```
-
-From a local checkout, `cargo build --release --locked` places the binary at `target/release/ostensible` (Windows `.zip` archives ship on the [Releases](https://github.com/david-engelmann/ostensible/releases) page).
-
-## Quickstart
-
-Ostensible runs `pytest` through the interpreter given by `--python`. Without the flag it uses the project's own `.venv` interpreter, then the active `VIRTUAL_ENV`, then `python3` on `PATH`, and it exits with code `2` before any analysis if that interpreter cannot import `pytest`. Install `pytest` into the environment ostensible will use (avoiding `pip install -e .` on `src/` layouts in favour of `pythonpath = ["src"]` in `pyproject.toml` so scratch copies import mutated code), then clone this repository to try the bundled `examples/demo_project` or pass your own project folder.
+Clone the repository into an empty directory, install the prebuilt binary, and run `ostensible` against the bundled `examples/demo_project` fixture (requires `pytest` in your Python environment; `examples/demo_project` itself is never modified).
 
 ```sh
 git clone https://github.com/david-engelmann/ostensible.git
 cd ostensible
+curl -fsSL https://raw.githubusercontent.com/david-engelmann/ostensible/main/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
 ostensible examples/demo_project
 ```
 
-Running over `examples/demo_project` prints the verbatim `ostensible-report/3` text report below (or sorted-key JSON under `--json`).
+Running over `examples/demo_project` prints the verbatim `ostensible-report/3` text report below (or sorted-key JSON under `--json`), naming `test_calc.py` as `can_fail` (`9` of `9` mutants killed) and `test_greeter.py` as both a static `mock_return_value` finding and `decorative_candidate`.
 
 ```
 ostensible report
@@ -132,51 +108,104 @@ test_greeter.py - decorative_candidate
 A surviving mutant is evidence about this fixed panel only. It does not prove a test is worthless and a killed mutant does not prove a test is strong.
 ```
 
+## Scope
+
+| ostensible does | ostensible does not |
+| --- | --- |
+| Scan Python test files and `conftest.py` chains statically for assertions that only check a mock against its own configured value, compare a value to itself, or assert a constant | Execute any Python during the static scan |
+| Apply a fixed panel of four mutation families (`return_none`, `compare_invert`, `bool_negate`, `constant_shift`) to code under test in RAII scratch copies | Modify your project in place (each mutant runs in a temporary copy cleaned up on exit or signal) |
+| Scope PR gates via `--changed BASE` and `--file PATH`, cap runtime with `--budget SECONDS`, and enforce strict per-file `--timeout` with Unix process-group `SIGKILL` | Claim that a surviving mutant proves a test worthless, or that a killed mutant proves it strong |
+| Run `pytest` through `--python`, `.venv`, `VIRTUAL_ENV`, or `python3` with optional `--pytest-arg` passthrough inside existing CI jobs | Sandbox the test suite it runs (use a container or VM for untrusted code) |
+| Print text or sorted-key JSON (`ostensible-report/3`) and compile cleanly to `wasm32-unknown-unknown` | Plant 264 defect classes across CI gates or rank tests by runtime value, which `canaryfield` and `greenharvest` do |
+
+## How It Works
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/david-engelmann/ostensible/main/docs/media/how-it-works-dark.svg">
+    <img src="https://raw.githubusercontent.com/david-engelmann/ostensible/main/docs/media/how-it-works-light.svg" alt="How ostensible evaluates a pytest suite" width="900">
+  </picture>
+</p>
+
+The tool reads the project without writing to it. The static scan reads the test files and `conftest.py` chain as text and names the assertions that cannot fail as written, the ones that check a mock against its own configured value, compare a value to itself, or assert a constant. For the dynamic reading the project is copied into a scratch tree, and the test suite runs there once as it stands to set the baseline. Each mutant of the fixed panel, return_none, compare_invert, bool_negate, and constant_shift, is then applied to the code under test in its own scratch copy, and the tests standing over the mutated function run again. A test that at least one mutant applies to, that stays green under every mutant that applies to it, with its baseline green, is named a decorative candidate, and the report names the mutants that walked through it beside the verdict. A test that no mutant applies to reads as having no applicable mutants.
+
+## Install
+
+Install prebuilt SHA-256 verified archives on Linux (`x86_64` and `aarch64` static `musl` binaries supporting Debian 12, RHEL 9, and Ubuntu 22.04+), macOS, or Windows, use Homebrew, or build from source with Cargo (Rust 1.80 or newer).
+
+```sh
+# Linux and macOS (SHA-256 verified archive)
+curl -fsSL https://raw.githubusercontent.com/david-engelmann/ostensible/main/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+
+# Homebrew (macOS and Linux)
+brew install --formula packaging/homebrew/ostensible.rb
+
+# From crates.io or cargo-binstall
+cargo install ostensible --locked
+cargo binstall ostensible
+```
+
+Windows PowerShell (`x86_64-pc-windows-msvc`, SHA-256 verified):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File install.ps1
+$env:PATH = "$env:LOCALAPPDATA\ostensible\bin;$env:PATH"
+```
+
 ## Running it
 
 ```
-usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] [--completions SHELL] <project>
+usage: ostensible [--json] [--timeout SECONDS] [--budget SECONDS] [--python PATH] [--changed BASE] [--file PATH] [--pytest-arg ARG] [--check] [--version] [--jobs N] [--completions SHELL] <project>
 ```
 
-The report prints as text, or as JSON under `--json`. Under `--check` the run exits at one where the report carries a static finding or a decorative candidate and at zero where it carries neither. The timeout bounds each single test file run and stands at 30 seconds where no flag gives it. Every run the tool makes is a `pytest` run under the interpreter named by `--python`, or resolved in order from `<project>/.venv`, then `VIRTUAL_ENV`, then `python3` on `PATH`. Virtual environment, build, cache, and `node_modules` trees are left out of test discovery and the scratch copies. The test naming settings are read from the one config source `pytest` itself would use.
+The report prints as text, or as JSON under `--json`. Under `--check` the run exits at one where the report carries a static finding or a decorative candidate and at zero where it carries neither. The timeout bounds each single test file run strictly and stands at 30 seconds where no flag gives it, killing the full Unix child process group on expiry or interruption (`SIGINT`/`SIGTERM`). `--budget` caps total wall-clock runtime across the run and marks unjudged items `inconclusive`. `--changed BASE` and `--file PATH` scope runs to selected test files and their statically imported source modules. Every run the tool makes is a `pytest` run under the interpreter named by `--python`, or resolved in order from `<project>/.venv`, then `VIRTUAL_ENV`, then `python3` on `PATH`, forwarding any repeatable `--pytest-arg` flags. Virtual environment, build, cache, and `node_modules` trees are left out of test discovery and the scratch copies, and test naming settings are read from the one config source `pytest` itself would use.
 
 ## CLI Reference
 
 ```
-usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] [--completions SHELL] <project>
+usage: ostensible [--json] [--timeout SECONDS] [--budget SECONDS] [--python PATH] [--changed BASE] [--file PATH] [--pytest-arg ARG] [--check] [--version] [--jobs N] [--completions SHELL] <project>
 ```
 
 - `-h, --help` shows the help text and exits at zero.
 - `--json` prints the report as JSON instead of text.
-- `--timeout SECONDS` sets the timeout in seconds for each single test file run, standing at 30 where no flag gives it.
+- `--timeout SECONDS` sets the strict timeout in seconds for each single test file run, standing at 30 where no flag gives it.
+- `--budget SECONDS` sets a total wall-clock budget in seconds across the analysis before marking remaining files inconclusive.
 - `--python PATH` names the interpreter that runs the tests, standing resolved from the project and the environment where no flag gives it.
+- `--changed BASE` scopes the run to test files added, modified, or untracked relative to git ref `BASE` and mutates only their statically imported source modules.
+- `--file PATH` scopes the run to the named test file and its statically imported source modules (repeatable).
+- `--pytest-arg ARG` forwards an extra argument to every `pytest` invocation ahead of the target path (repeatable).
 - `--check` exits at one where the report carries a static finding or a decorative candidate and at zero where it carries neither.
 - `-V, --version` prints the version and exits at zero.
 - `--jobs N` runs the independent runs of the analysis across N worker threads, standing at one where no flag gives it.
 - `--completions SHELL` prints a shell completion script for `bash`, `zsh`, `fish`, or `powershell` and exits at zero.
 
-A usage refusal prints the usage line and the refusal's named cause to stderr and exits at two. A project directory that does not stand, and an interpreter that cannot import pytest, also refuse at two with their cause named on stderr.
+A usage refusal prints the usage line and the refusal's named cause to stderr and exits at two. A project directory that does not stand, an invalid `--changed` ref or `--file` path, and an interpreter that cannot import pytest also refuse at two with their cause named on stderr.
 
 ## Schema
 
-The report carries the format identifier `ostensible-report/3` and prints as text or as sorted key JSON under `--json`. The document's top level carries the project name, the schema identifier, the static findings, and the verdicts, and carries the collection settings and their source where non-default test naming settings apply. Each static finding carries a detail, a kind, a line, and a path. Each verdict carries its path, its status, its no tests, whole file, and partial selection standings, the ordered names of its test functions, a verdict for each function, and the file's mutants with the surviving subset standing beside them. The full statement of the format stands in docs/FORMATS.md.
+The report carries the format identifier `ostensible-report/3` and prints as text or as sorted key JSON under `--json`. The document's top level carries the project name, the schema identifier, the static findings, and the verdicts, and carries the collection settings and their source where non-default test naming settings apply, optional budget fields (`budget_seconds`, `budget_exhausted`) when `--budget` is supplied, and optional `scope` metadata when `--changed` or `--file` scopes the run. Each static finding carries a detail, a kind, a line, and a path. Each verdict carries its path, its status, its no tests, whole file, and partial selection standings, the ordered names of its test functions, a verdict for each function, and the file's mutants with the surviving subset standing beside them. The full statement of the format stands in docs/FORMATS.md.
 
 ## Verification and Performance
 
-Run the full local verification gate from a clean checkout.
+Run the full local verification gate from a clean checkout (`pytest 9.1.1` on `PATH` for dynamic runner suites).
 
 ```sh
 cargo test --locked
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
+cargo check --locked --target wasm32-unknown-unknown --lib
+cargo test --manifest-path playground/Cargo.toml --locked
+cargo run --release --example bench
 cargo package --locked
 ```
 
-| Stage | Mechanism | Complexity and Isolation |
+| Stage | Mechanism | Measured Throughput / Isolation |
 | --- | --- | --- |
-| Upward config discovery | Pure-Rust TOML and INI readers across 7 `pytest 9.1.1` sources | Sub-millisecond upward directory walk, zero Python spawn |
-| Static tautology scan | Pure-Rust Python 3.12 lexer, AST parser, NFKC normalizer, and `conftest.py` dataflow | Zero untrusted code execution, linear in test-tree size |
-| Dynamic mutation panel | 4 operators (`return_none`, `compare_invert`, `bool_negate`, `constant_shift`) in batched JUnit scratch copies across `--jobs N` | `1` batched baseline run + `M` batched mutant runs per test file (`10` `pytest` runs on `test_calc.py` and `2` on `test_greeter.py` on `examples/demo_project`) |
+| Upward config discovery | Pure-Rust TOML and INI readers across 7 `pytest 9.1.1` sources | Sub-millisecond upward walk, zero Python spawn |
+| Static tautology scan | Pure-Rust Python 3.12 lexer, AST parser, NFKC normalizer, and `conftest.py` dataflow | `118 files/sec` (`16.893 ms/pair` on `examples/demo_project`), zero code execution |
+| AST mutant generation | 4 deterministic operators (`return_none`, `compare_invert`, `bool_negate`, `constant_shift`) | `695 mutants/sec` (`12.951 ms/run`), `inspect_source_str` at `20.868 ms/run` |
+| Dynamic mutation panel | Batched JUnit scratch copies across `--jobs N`, Unix PGID kill, `--budget`, `--changed` | `15.292 s` (`jobs=1`) vs `6.094 s` (`jobs=4`, `2.51x`) on `examples/demo_project` |
 
 ## The Gate Truth Suite
 
@@ -193,23 +222,25 @@ cargo package --locked
 | [finaltree](https://github.com/david-engelmann/finaltree) | What tree did CI actually evaluate? | Commit and tree lineage across merge queues |
 | [blindgate](https://github.com/david-engelmann/blindgate) | What files did the gate actually read? | Linux `strace` descriptor and path reconstruction |
 | [ostensible](https://github.com/david-engelmann/ostensible) | Can the test actually fail? | Static tautology scan and 4-family `pytest` mutants |
-| [canaryfield](https://github.com/david-engelmann/canaryfield) | Does the harness catch planted defects? | 260+ seeded Python defect classes across real gates |
+| [canaryfield](https://github.com/david-engelmann/canaryfield) | Does the harness catch planted defects? | 264 seeded Python defect classes across real gates |
 | [greenharvest](https://github.com/david-engelmann/greenharvest) | Which tests earn their CI runtime? | Marginal defect-catch value per second of execution |
 
 ## Documentation
 
 | If you want to... | Read |
 | --- | --- |
-| Browse the searchable handbook with diagrams | [Published documentation](https://david-engelmann.github.io/ostensible/) |
-| Install, configure CI workflows, and run day-two operations | [Operator Guide](https://github.com/david-engelmann/ostensible/blob/main/docs/GUIDE.md) |
-| Understand parser bounds, engine phases, and containment invariants | [Architecture](https://github.com/david-engelmann/ostensible/blob/main/docs/ARCHITECTURE.md) |
+| Browse the searchable 16-chapter handbook | [Published documentation](https://david-engelmann.github.io/ostensible/) |
+| Try the browser WASM Tautology &amp; Mutation Lab | [Playground Guide](https://github.com/david-engelmann/ostensible/blob/main/docs/PLAYGROUND.md) |
+| Wire up the GitHub Action or existing CI jobs | [GitHub Actions and CI](https://github.com/david-engelmann/ostensible/blob/main/docs/CI.md) |
+| Install, configure Python, and read verdicts | [Operator Guide](https://github.com/david-engelmann/ostensible/blob/main/docs/GUIDE.md) and [CLI Reference](https://github.com/david-engelmann/ostensible/blob/main/docs/CLI.md) |
+| Review parser bounds, PGID teardown, and WASM execution | [Architecture](https://github.com/david-engelmann/ostensible/blob/main/docs/ARCHITECTURE.md) and [Benchmarks](https://github.com/david-engelmann/ostensible/blob/main/docs/BENCHMARKS.md) |
 | Integrate JSON or text schemas into downstream tooling | [Wire Formats](https://github.com/david-engelmann/ostensible/blob/main/docs/FORMATS.md) |
-| Compare `ostensible` against existing linters, coverage, and mutators | [Comparison](https://github.com/david-engelmann/ostensible/blob/main/docs/COMPARISON.md) and [FAQ](https://github.com/david-engelmann/ostensible/blob/main/docs/FAQ.md) |
-| Review threat boundaries, vulnerability reporting, and contribution gates | [Security Policy](https://github.com/david-engelmann/ostensible/blob/main/SECURITY.md) and [Contributing](https://github.com/david-engelmann/ostensible/blob/main/CONTRIBUTING.md) |
+| Compare `ostensible` against coverage, linters, and mutators | [Comparison](https://github.com/david-engelmann/ostensible/blob/main/docs/COMPARISON.md) and [FAQ](https://github.com/david-engelmann/ostensible/blob/main/docs/FAQ.md) |
+| Review threat boundaries, roadmap, and contribution gates | [Security Policy](https://github.com/david-engelmann/ostensible/blob/main/SECURITY.md), [Roadmap](https://github.com/david-engelmann/ostensible/blob/main/ROADMAP.md), and [Contributing](https://github.com/david-engelmann/ostensible/blob/main/CONTRIBUTING.md) |
 
 ## Status
 
-The report format stands pinned at `ostensible-report/3`. The two committed demo reports regenerate byte identical on every head, and a change that moves them is a finding until a contract states it. The slice by slice record of how the surface was built stands in the closing entries of CONTRACT.md, and the open work stands in the launch plan the contract cites.
+The report format stands pinned at `ostensible-report/3`. The two committed demo reports (`examples/demo_report.{txt,json}` and `examples/agent_written_report.{txt,json}`) regenerate byte identical on every head, and a change that moves them is a finding until a contract states it. The slice by slice record stands in [CONTRACT.md](CONTRACT.md), and shipped and planned milestones stand in [ROADMAP.md](ROADMAP.md).
 
 ## Licence
 

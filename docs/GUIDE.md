@@ -20,7 +20,7 @@ For releases cut from `v0.20.0` onward on Linux (`x86_64`, `aarch64`) and macOS 
 curl -fsSL https://raw.githubusercontent.com/david-engelmann/ostensible/main/install.sh | sh
 ```
 
-Pin a specific release tag that carries release archives by setting `OSTENSIBLE_VERSION` (for example `OSTENSIBLE_VERSION=v0.25.0`). Because `install.sh` does not edit shell profile files, ensure `$HOME/.local/bin` (or your custom `$OSTENSIBLE_INSTALL_DIR`) stands on `PATH` in your shell (`export PATH="$HOME/.local/bin:$PATH"`). On Windows (`x86_64-pc-windows-msvc`), download the `.zip` archive and its `.sha256` file from the GitHub Releases page.
+Pin a specific release tag that carries release archives by setting `OSTENSIBLE_VERSION` (for example `OSTENSIBLE_VERSION=v0.26.0`). Because `install.sh` does not edit shell profile files, ensure `$HOME/.local/bin` (or your custom `$OSTENSIBLE_INSTALL_DIR`) stands on `PATH` in your shell (`export PATH="$HOME/.local/bin:$PATH"`). On Windows (`x86_64-pc-windows-msvc`), run `install.ps1` or download the `.zip` archive and its `.sha256` file from the GitHub Releases page.
 
 ## Preparing Your Python Environment
 
@@ -46,15 +46,19 @@ Both test discovery and scratch copying skip `.venv`, `venv`, `env`, `.tox`, `.n
 ## Command Line Interface
 
 ```
-usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] [--completions SHELL] <project>
+usage: ostensible [--json] [--timeout SECONDS] [--budget SECONDS] [--python PATH] [--changed BASE] [--file PATH] [--pytest-arg ARG] [--check] [--version] [--jobs N] [--completions SHELL] <project>
 ```
 
 Options
 
 - `-h`, `--help` Print the help summary to standard output and exit `0`.
 - `--json` Print the `ostensible-report/3` JSON document to standard output instead of the human-readable text report.
-- `--timeout SECONDS` Per-invocation timeout in seconds for each baseline or mutant `pytest` run (default `30`). Accepts integer or floating-point values.
+- `--timeout SECONDS` Strict per-invocation timeout in seconds for each baseline or mutant `pytest` file run (default `30`). Accepts integer or floating-point values and terminates the full child process group on expiry.
+- `--budget SECONDS` Total wall-clock budget in seconds across the run. Unjudged files and functions read `inconclusive` once exhausted.
 - `--python PATH` The interpreter that runs every `pytest` run. Without it the interpreter is resolved as described in the previous section.
+- `--changed BASE` Judge only test files added, modified, or untracked relative to git ref `BASE`, mutating only their statically imported source modules.
+- `--file PATH` Judge only the named test file and its statically imported source modules (repeatable).
+- `--pytest-arg ARG` Forward an extra argument to every `pytest` invocation (repeatable).
 - `--check` Print the report unchanged, then exit `1` if it carries at least one static finding or at least one test file verdict of `decorative_candidate`, and `0` if it carries neither.
 - `-V`, `--version` Print `ostensible` and the version on one line and exit `0`.
 - `--jobs N` Run independent baseline and mutant `pytest` invocations across `N` worker threads (default `1`).
@@ -63,9 +67,10 @@ Options
 
 Exit codes
 
-- `0` Analysis completed (or `--help` or `--version` printed). Without `--check`, inspect `static_findings` and `verdicts` in the output to enforce policy in CI.
+- `0` Analysis completed (or `--help`, `--version`, or `--completions` printed). Without `--check`, inspect `static_findings` and `verdicts` in the output to enforce policy in CI.
 - `1` Under `--check` only, the report carries a static finding or a `decorative_candidate` file verdict.
-- `2` Usage error (the error line names the offending argument), missing project directory, an interpreter that cannot import `pytest`, or unreadable directory walk.
+- `2` Usage error (the error line names the offending argument), missing project directory, invalid `--changed` ref or `--file` path, an interpreter that cannot import `pytest`, or unreadable directory walk.
+- `128 + signal` Interrupted by `SIGINT` (`130`) or `SIGTERM` (`143`) after killing active child process groups and removing scratch directories.
 
 ## How Ostensible Evaluates a Suite
 

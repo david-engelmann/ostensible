@@ -25,11 +25,11 @@ Ostensible embeds a complete pure-Rust Python 3.12 lexer, indentation/nesting-bo
 
 ### 3. Four-Operator AST Mutator (`src/mutations.rs`)
 
-For each discovered test file, Ostensible pairs stem-matching source modules (`test_calc.py` or `calc_test.py` pairs with `calc.py`, falling back to all discovered project modules when no stem match exists) and emits deterministic source mutants across four fast operators (`return_none`, `compare_invert`, `bool_negate`, and `constant_shift` by `+1` and `-1` on integer and floating-point constants).
+For each discovered test file (or each scoped test file under `--changed` or `--file`), Ostensible pairs statically imported local source modules (falling back to stem-matching modules or all discovered project modules in unscoped runs) and emits deterministic source mutants across four fast operators (`return_none`, `compare_invert`, `bool_negate`, and `constant_shift` by `+1` and `-1` on integer and floating-point constants). Pure-memory `inspect_source_str` (`src/inspect.rs`) runs stages 1 through 3 inline with zero threads or filesystem calls on `wasm32-unknown-unknown`.
 
 ### 4. Scratch-Copy Baseline and Mutant Runner (`src/runner.rs`)
 
-Ostensible itself never modifies `<project>` in place. It copies the project (and any parent governing config file) into temporary scratch directories, runs passing baseline items first (`<interpreter> -m pytest -q -p no:cacheprovider`, with the interpreter from `--python` or resolved from the project `.venv`, `VIRTUAL_ENV`, then `python3`), and evaluates each mutant inside a fresh scratch copy under the bounded `--timeout` deadline (note that scratch copies are not an OS filesystem sandbox around target `pytest` code).
+Ostensible itself never modifies `<project>` in place. It copies the project (and any parent governing config file) into RAII-guarded temporary scratch directories, runs passing baseline items first (`<interpreter> -m pytest -q -p no:cacheprovider`, forwarding any `--pytest-arg` flags, with the interpreter from `--python` or resolved from the project `.venv`, `VIRTUAL_ENV`, then `python3`), and evaluates each mutant inside a fresh scratch copy under the strict per-file `--timeout` deadline and optional `--budget`. Unix runs place every `pytest` child in an isolated process group (`process_group(0)`), bind `stdin` to null, kill the full process group on timeout, and register zero-dependency `SIGINT`/`SIGTERM` handlers so child groups and scratch directories clean up cleanly on interruption.
 
 ### 5. Verdict Rollup and Deterministic Renderer (`src/model.rs`, `src/report.rs`)
 
