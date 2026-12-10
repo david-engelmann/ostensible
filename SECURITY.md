@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Security fixes land on the latest `0.25.x` and subsequent `0.x` release line on `main`. Earlier tags do not receive backported patches.
+Security fixes land on the latest `0.26.x` and subsequent `0.x` release line on `main`. Earlier tags do not receive backported patches.
 
 ## Security Model
 

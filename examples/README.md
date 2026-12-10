@@ -29,3 +29,11 @@ The captured text report is `examples/agent_written_report.txt`, and the JSON re
 ```
 ostensible --check examples/agent_written
 ```
+
+## `bench.rs`
+
+`examples/bench.rs` measures static tautology scanning, item selection, four-operator mutant generation, pure-memory `inspect_source_str`, and parallel `--jobs` throughput against `examples/demo_project`.
+
+```
+cargo run --release --example bench
+```

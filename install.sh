@@ -7,9 +7,67 @@ BIN="ostensible"
 DEFAULT_INSTALL_DIR="${HOME:-}/.local/bin"
 INSTALL_DIR="${OSTENSIBLE_INSTALL_DIR:-$DEFAULT_INSTALL_DIR}"
 VERSION="${OSTENSIBLE_VERSION:-latest}"
+EXPLICIT_INSTALL_DIR="${OSTENSIBLE_INSTALL_DIR:-}"
 
-if [ -z "${OSTENSIBLE_INSTALL_DIR:-}" ] && [ -z "${HOME:-}" ]; then
-    echo "ostensible install error, HOME is not set so pass OSTENSIBLE_INSTALL_DIR explicitly" >&2
+usage() {
+    cat <<'EOF'
+Usage: install.sh [--bin-dir DIR] [--version TAG] [-h|--help]
+
+Installs the SHA-256 verified prebuilt ostensible release binary.
+Environment variables OSTENSIBLE_INSTALL_DIR and OSTENSIBLE_VERSION remain supported.
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --bin-dir)
+            if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+                echo "ostensible install error, --bin-dir requires a directory argument" >&2
+                exit 2
+            fi
+            INSTALL_DIR="$2"
+            EXPLICIT_INSTALL_DIR="$2"
+            shift 2
+            ;;
+        --bin-dir=*)
+            INSTALL_DIR="${1#*=}"
+            EXPLICIT_INSTALL_DIR="$INSTALL_DIR"
+            if [ -z "$INSTALL_DIR" ]; then
+                echo "ostensible install error, --bin-dir requires a non-empty directory argument" >&2
+                exit 2
+            fi
+            shift
+            ;;
+        --version)
+            if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+                echo "ostensible install error, --version requires a tag argument" >&2
+                exit 2
+            fi
+            VERSION="$2"
+            shift 2
+            ;;
+        --version=*)
+            VERSION="${1#*=}"
+            if [ -z "$VERSION" ]; then
+                echo "ostensible install error, --version requires a non-empty tag argument" >&2
+                exit 2
+            fi
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "ostensible install error, unknown argument '$1'" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+
+if [ -z "$EXPLICIT_INSTALL_DIR" ] && [ -z "${HOME:-}" ]; then
+    echo "ostensible install error, HOME is not set so pass --bin-dir or OSTENSIBLE_INSTALL_DIR explicitly" >&2
     exit 1
 fi
 
