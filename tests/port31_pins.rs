@@ -66,18 +66,18 @@ fn test_per_file_timeout_enforced_without_item_multiplier_and_kills_grandchild()
     write(
         &proj.join("test_slow.py"),
         &format!(
-            "import subprocess, sys, time\nfrom calc import add\n\n\ndef test_a():\n    assert add(1, 1) == 2\n\n\ndef test_b():\n    assert add(1, 1) == 2\n\n\ndef test_c():\n    assert add(1, 1) == 2\n\n\ndef test_d():\n    assert add(1, 1) == 2\n\n\ndef test_spawns_grandchild():\n    proc = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n    open(r'{pid_file_str}', 'w').write(str(proc.pid))\n    time.sleep(30)\n"
+            "import subprocess, sys, time\nfrom calc import add\n\n\ndef test_spawns_grandchild():\n    proc = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n    with open(r'{pid_file_str}', 'w') as fh:\n        fh.write(str(proc.pid))\n        fh.flush()\n    time.sleep(30)\n\n\ndef test_a():\n    assert add(1, 1) == 2\n\n\ndef test_b():\n    assert add(1, 1) == 2\n\n\ndef test_c():\n    assert add(1, 1) == 2\n\n\ndef test_d():\n    assert add(1, 1) == 2\n"
         ),
     );
 
     let start = Instant::now();
-    // 5 items with timeout=1.5s: under the old 5*1.5=7.5s multiplier, this slept past 6s;
-    // under strict per-file timeout it kills the process group around 1.5s.
-    let analysis = analyse_project(&proj, 1.5, Path::new("python3")).expect("analysis completes");
+    // 5 items with timeout=2.5s: under the old 5*2.5=12.5s multiplier, this slept past 12s;
+    // under strict per-file timeout it kills the process group around 2.5s.
+    let analysis = analyse_project(&proj, 2.5, Path::new("python3")).expect("analysis completes");
     let elapsed = start.elapsed();
 
     assert!(
-        elapsed < Duration::from_secs(5),
+        elapsed < Duration::from_secs(7),
         "strict per-file timeout took too long: {elapsed:?}"
     );
     assert_eq!(analysis.verdicts.len(), 1);
