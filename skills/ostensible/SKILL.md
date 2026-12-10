@@ -28,8 +28,8 @@ ostensible --pytest-arg=-m --pytest-arg=smoke --check .
 
 ## Interpreting Verdicts
 
-- `can_fail`: At least one mutant from the four-operator panel (`return_none`, `compare_invert`, `bool_negate`, `constant_shift`) turned the test red.
-- `decorative_candidate`: Baseline passed, at least one mutant applied, and every applicable mutant survived without timing out.
-- `baseline_failed`: The unmutated test already failed (never falsely labeled decorative).
-- `inconclusive`: Baseline or all non-killed mutants timed out or hit `--budget`.
-- `no_applicable_mutants`: Zero mutants applied to paired or imported source modules.
+- `can_fail` means at least one mutant from the four-operator panel (`return_none`, `compare_invert`, `bool_negate`, `constant_shift`) turned the test red.
+- `decorative_candidate` means the baseline passed, at least one mutant applied, and every applicable mutant survived without timing out.
+- `baseline_failed` means the unmutated test already failed (never falsely labeled decorative).
+- `inconclusive` means the baseline or all non-killed mutants timed out or hit `--budget`.
+- `no_applicable_mutants` means zero mutants applied to paired or imported source modules.

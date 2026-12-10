@@ -227,7 +227,7 @@ jobs:
                           tf.add("LICENSE", arcname="LICENSE", filter=clean_tarinfo)
                           tf.add("README.md", arcname="README.md", filter=clean_tarinfo)
           digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
-          (out_dir / f"{archive_path.name}.sha256").write_text(f"{digest}  {archive_path.name}\n", encoding="utf-8")
+          (out_dir / f"{archive_path.name}.sha256").write_text(f"{digest}  {archive_path.name}\n", encoding="utf-8", newline="\n")
           PY
       - uses: actions/upload-artifact@v4
         with:
@@ -268,7 +268,7 @@ jobs:
           )
           PY
           cd release-assets
-          cat *.sha256 | sort -k2 > SHA256SUMS
+          cat *.sha256 | tr -d '\r' | sort -k2 > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: published-release-tag

@@ -3,9 +3,12 @@ set -eu
 
 ROOT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 BOOK_SRC="$ROOT_DIR/book/src"
+BOOK_THEME="$ROOT_DIR/book/theme"
 
-mkdir -p "$BOOK_SRC/media"
+mkdir -p "$BOOK_SRC/media" "$BOOK_THEME"
 cp "$ROOT_DIR/docs/media/"* "$BOOK_SRC/media/"
+cp "$ROOT_DIR/docs/media/icon.svg" "$BOOK_THEME/favicon.svg"
+cp "$ROOT_DIR/docs/media/icon.png" "$BOOK_THEME/favicon.png"
 
 python3 - "$ROOT_DIR" "$BOOK_SRC" "README.md" "ostensible" <<'PY'
 import pathlib, re, sys

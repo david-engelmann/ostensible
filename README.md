@@ -52,7 +52,7 @@
 
 ## Run it in 30 seconds
 
-Clone the repository into an empty directory, install the prebuilt binary, and run `ostensible` against the bundled `examples/demo_project` fixture (requires `pytest` in your Python environment; `examples/demo_project` itself is never modified).
+Clone the repository into an empty directory, install the prebuilt binary, and run `ostensible` against the bundled `examples/demo_project` fixture (requires `pytest` in your Python environment, and `examples/demo_project` itself is never modified).
 
 ```sh
 git clone https://github.com/david-engelmann/ostensible.git
@@ -146,7 +146,7 @@ cargo install ostensible --locked
 cargo binstall ostensible
 ```
 
-Windows PowerShell (`x86_64-pc-windows-msvc`, SHA-256 verified):
+Windows PowerShell (`x86_64-pc-windows-msvc`, SHA-256 verified).
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File install.ps1

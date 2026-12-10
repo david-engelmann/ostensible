@@ -59,14 +59,17 @@ fn test_per_file_timeout_enforced_without_item_multiplier_and_kills_grandchild()
     let proj = root.join("proj");
     let sentinel = root.join("sentinel");
     fs::create_dir_all(&sentinel).unwrap();
+    // Recorded correction: publish gc.pid atomically via .tmp + os.replace so post-run reads never race a partial write.
     let pid_file = sentinel.join("gc.pid");
+    let pid_tmp = sentinel.join("gc.pid.tmp");
     let pid_file_str = pid_file.display().to_string().replace('\\', "\\\\");
+    let pid_tmp_str = pid_tmp.display().to_string().replace('\\', "\\\\");
 
     write(&proj.join("calc.py"), "def add(a, b):\n    return a + b\n");
     write(
         &proj.join("test_slow.py"),
         &format!(
-            "import subprocess, sys, time\nfrom calc import add\n\n\ndef test_spawns_grandchild():\n    proc = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n    with open(r'{pid_file_str}', 'w') as fh:\n        fh.write(str(proc.pid))\n        fh.flush()\n    time.sleep(30)\n\n\ndef test_a():\n    assert add(1, 1) == 2\n\n\ndef test_b():\n    assert add(1, 1) == 2\n\n\ndef test_c():\n    assert add(1, 1) == 2\n\n\ndef test_d():\n    assert add(1, 1) == 2\n"
+            "import os, subprocess, sys, time\nfrom calc import add\n\n\ndef test_spawns_grandchild():\n    proc = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n    with open(r'{pid_tmp_str}', 'w') as fh:\n        fh.write(str(proc.pid))\n        fh.flush()\n    os.replace(r'{pid_tmp_str}', r'{pid_file_str}')\n    time.sleep(30)\n\n\ndef test_a():\n    assert add(1, 1) == 2\n\n\ndef test_b():\n    assert add(1, 1) == 2\n\n\ndef test_c():\n    assert add(1, 1) == 2\n\n\ndef test_d():\n    assert add(1, 1) == 2\n"
         ),
     );
 
@@ -124,14 +127,17 @@ fn test_sigterm_kills_child_process_group_and_cleans_scratch_dirs() {
     let proj = root.join("proj");
     let sentinel = root.join("sentinel");
     fs::create_dir_all(&sentinel).unwrap();
+    // Recorded correction: publish pids.txt atomically via .tmp + os.replace so `while !pids_file.is_file()` never observes a 0-byte file under parallel load.
     let pids_file = sentinel.join("pids.txt");
+    let pids_tmp = sentinel.join("pids.txt.tmp");
     let pids_file_str = pids_file.display().to_string().replace('\\', "\\\\");
+    let pids_tmp_str = pids_tmp.display().to_string().replace('\\', "\\\\");
 
     write(&proj.join("calc.py"), "def inc(x):\n    return x + 1\n");
     write(
         &proj.join("test_hang.py"),
         &format!(
-            "import os, subprocess, sys, time\nfrom calc import inc\n\n\ndef test_hang():\n    gc = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n    open(r'{pids_file_str}', 'w').write(f'{{os.getpid()}},{{gc.pid}}')\n    time.sleep(60)\n    assert inc(1) == 2\n"
+            "import os, subprocess, sys, time\nfrom calc import inc\n\n\ndef test_hang():\n    gc = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n    with open(r'{pids_tmp_str}', 'w') as fh:\n        fh.write(f'{{os.getpid()}},{{gc.pid}}')\n        fh.flush()\n    os.replace(r'{pids_tmp_str}', r'{pids_file_str}')\n    time.sleep(60)\n    assert inc(1) == 2\n"
         ),
     );
 
