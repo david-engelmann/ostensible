@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ostensible Tautology &amp; Mutation Lab (WASM)</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f7f6f2;
+      --surface: #ffffff;
+      --surface-2: #f1efe8;
+      --border: #ddd8cc;
+      --text: #111827;
+      --muted: #5b6472;
+      --accent: #be123c;
+      --accent-bright: #e11d48;
+      --accent-soft: rgba(225, 29, 72, 0.11);
+      --ok: #047857;
+      --ok-bg: rgba(4, 120, 87, 0.12);
+      --bad: #be123c;
+      --bad-bg: rgba(190, 18, 60, 0.11);
+      --warn: #b45309;
+      --warn-bg: rgba(180, 83, 9, 0.12);
+      --info: #0369a1;
+      --info-bg: rgba(3, 105, 161, 0.11);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      html[data-theme="auto"] {
+        --bg: #0c0d10;
+        --surface: #14161c;
+        --surface-2: #1b1e27;
+        --border: #2a2f3d;
+        --text: #f3f4f6;
+        --muted: #9ca3af;
+        --accent: #f43f5e;
+        --accent-bright: #fb7185;
+        --accent-soft: rgba(244, 63, 94, 0.14);
+        --ok: #34d399;
+        --ok-bg: rgba(52, 211, 153, 0.14);
+        --bad: #fb7185;
+        --bad-bg: rgba(251, 113, 133, 0.14);
+        --warn: #fbbf24;
+        --warn-bg: rgba(251, 191, 36, 0.14);
+        --info: #38bdf8;
+        --info-bg: rgba(56, 189, 248, 0.14);
+      }
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0c0d10;
+      --surface: #14161c;
+      --surface-2: #1b1e27;
+      --border: #2a2f3d;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #f43f5e;
+      --accent-bright: #fb7185;
+      --accent-soft: rgba(244, 63, 94, 0.14);
+      --ok: #34d399;
+      --ok-bg: rgba(52, 211, 153, 0.14);
+      --bad: #fb7185;
+      --bad-bg: rgba(251, 113, 133, 0.14);
+      --warn: #fbbf24;
+      --warn-bg: rgba(251, 191, 36, 0.14);
+      --info: #38bdf8;
+      --info-bg: rgba(56, 189, 248, 0.14);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      width: 34px; height: 34px; border-radius: 9px;
+      background: linear-gradient(135deg, #1b1e27, #0c0d10);
+      border: 1px solid var(--accent);
+      display: grid; place-items: center;
+      color: var(--accent-bright); font-family: var(--mono); font-weight: 800; font-size: 0.95rem;
+    }
+    .brand-title { font-weight: 750; font-size: 1.06rem; letter-spacing: -0.015em; }
+    .brand-sub { font-size: 0.82rem; color: var(--muted); }
+
+    .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .pill, button, a.btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; border-radius: 999px;
+      font-size: 0.8rem; font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text);
+      text-decoration: none; cursor: pointer;
+    }
+    button:hover, a.btn:hover { border-color: var(--accent); }
+    button.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-bright); }
+    .pill-wasm { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-bright); }
+
+    main { max-width: 1380px; margin: 0 auto; padding: 20px 24px 40px; }
+
+    .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .stat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+    }
+    .stat-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; }
+    .stat-val { font-size: 1.35rem; font-weight: 750; margin-top: 2px; font-family: var(--mono); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 18px;
+    }
+    @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .panel-head {
+      padding: 10px 14px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+    .tabs { display: flex; gap: 6px; }
+    .tab-btn {
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-family: var(--mono);
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 240px;
+      border: 0;
+      padding: 14px;
+      font-family: var(--mono);
+      font-size: 0.84rem;
+      line-height: 1.5;
+      background: var(--surface);
+      color: var(--text);
+      resize: vertical;
+      outline: none;
+    }
+    .editor-split { display: grid; grid-template-rows: 1fr auto; }
+    .sub-editor { border-top: 1px solid var(--border); }
+    .sub-editor textarea { min-height: 165px; }
+
+    .results-body { padding: 14px; display: flex; flex-direction: column; gap: 16px; max-height: 760px; overflow-y: auto; }
+    .section-title { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 750; margin-bottom: 8px; }
+
+    .card {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.85rem;
+    }
+    .card + .card { margin-top: 8px; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      font-weight: 700;
+      margin-right: 6px;
+    }
+    .badge-bad { background: var(--bad-bg); color: var(--bad); }
+    .badge-ok { background: var(--ok-bg); color: var(--ok); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn); }
+    .badge-info { background: var(--info-bg); color: var(--info); }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      padding: 3px 9px;
+      border-radius: 8px;
+      background: var(--ok-bg);
+      color: var(--ok);
+      border: 1px solid rgba(52, 211, 153, 0.25);
+    }
+
+    pre.diff {
+      margin: 8px 0 0;
+      padding: 10px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      overflow-x: auto;
+      line-height: 1.45;
+    }
+    .diff-del { color: var(--bad); }
+    .diff-add { color: var(--ok); }
+    .muted { color: var(--muted); font-size: 0.84rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-mark">os</div>
+      <div>
+        <div class="brand-title">ostensible Tautology &amp; Mutation Lab</div>
+        <div class="brand-sub">Pure-Rust Python 3.12 parser, static tautology scanner &amp; 4-operator mutator running 100% in browser WASM</div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <span id="wasm-status" class="pill pill-wasm">Loading WASM...</span>
+      <button id="theme-toggle" type="button">Theme: Auto</button>
+      <a class="btn" href="../">Handbook</a>
+      <a class="btn" href="https://github.com/david-engelmann/ostensible">GitHub</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="presets" id="preset-bar"></div>
+
+    <div class="stats">
+      <div class="stat">
+        <div class="stat-label">Selectable Items</div>
+        <div class="stat-val" id="stat-items">-</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Static Findings</div>
+        <div class="stat-val" id="stat-findings">-</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">4-Op Mutants</div>
+        <div class="stat-val" id="stat-mutants">-</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Inspection Latency</div>
+        <div class="stat-val" id="stat-time">-</div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <section class="panel editor-split">
+        <div>
+          <div class="panel-head">
+            <span>test_module.py (Test Under Audit)</span>
+            <span class="muted">Zero Python execution during static scan</span>
+          </div>
+          <textarea id="test-src" spellcheck="false"></textarea>
+        </div>
+        <div class="sub-editor">
+          <div class="panel-head">
+            <div class="tabs">
+              <button type="button" class="tab-btn active" data-tab="code">module.py (Code Under Test)</button>
+              <button type="button" class="tab-btn" data-tab="conftest">conftest.py</button>
+              <button type="button" class="tab-btn" data-tab="settings">pytest.toml</button>
+            </div>
+            <span class="muted" id="aux-hint">Mutated across 4 operators</span>
+          </div>
+          <textarea id="aux-src" spellcheck="false"></textarea>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <span>Pure-Rust Inspection Output</span>
+          <span class="muted">schema: ostensible-inspect/1</span>
+        </div>
+        <div class="results-body" id="results-body">
+          <p class="muted">Initializing WebAssembly engine...</p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script type="module">
+    const PRESETS = [
+      {
+        name: "AI Mock Tautology",
+        test: `from unittest.mock import Mock\n\nfrom greeter import greet\n\n\ndef test_fetch_returns_what_it_was_told():\n    client = Mock()\n    client.fetch.return_value = 42\n    result = client.fetch()\n    assert result == 42\n`,
+        code: `def greet(name):\n    return "hello " + name\n`,
+        conftest: "",
+        settings: ""
+      },
+      {
+        name: "conftest.py Yield Chain",
+        test: `from service import authorize\n\n\ndef test_token_fixture(api_client):\n    token = api_client.issue()\n    assert token == "tok_ok"\n\n\ndef test_real_authorize():\n    assert authorize(21) is True\n`,
+        code: `def authorize(age):\n    return age >= 18\n`,
+        conftest: `import pytest\nfrom unittest.mock import Mock\n\n\n@pytest.fixture\ndef api_client():\n    client = Mock()\n    client.issue.return_value = "tok_ok"\n    yield client\n`,
+        settings: ""
+      },
+      {
+        name: "Self-Comparison & Constant",
+        test: `from widget import label\n\n\ndef test_value_equals_itself():\n    value = label()\n    assert value == value\n\n\ndef test_constant_passes():\n    label()\n    assert True\n\n\ndef test_unittest_constant(self):\n    self.assertIsNone(None)\n`,
+        code: `def label():\n    return "ok"\n`,
+        conftest: "",
+        settings: ""
+      },
+      {
+        name: "4-Family Mutation Panel",
+        test: `from calc import add_one, is_adult, is_enabled\n\n\ndef test_add_one():\n    assert add_one(2) == 3\n\n\ndef test_is_adult_boundary():\n    assert is_adult(18) is True\n    assert is_adult(17) is False\n\n\ndef test_enabled():\n    assert is_enabled() is True\n`,
+        code: `def add_one(x):\n    return x + 1\n\n\ndef is_adult(age):\n    return age >= 18\n\n\ndef is_enabled():\n    return True\n`,
+        conftest: "",
+        settings: ""
+      },
+      {
+        name: "TestCase & Refused Class",
+        test: `import pytest\nimport unittest\n\n\n@pytest.fixture\ndef test_helper_fixture():\n    assert True\n\n\nclass PlainRefused:\n    __test__ = False\n    def test_ignored(self):\n        assert True\n\n\nclass LegacySuite(unittest.TestCase):\n    def test_inherited_case(self):\n        self.assertTrue(True)\n`,
+        code: `def score(n):\n    return n > 0\n`,
+        conftest: "",
+        settings: ""
+      },
+      {
+        name: "Custom pytest.toml Rules",
+        test: `from unittest.mock import Mock\n\n\ndef check_order_total():\n    gateway = Mock()\n    gateway.charge.return_value = 100\n    assert gateway.charge() == 100\n\n\ndef test_deselected_by_config():\n    assert True\n`,
+        code: `def total(price, qty):\n    return price * qty\n`,
+        conftest: "",
+        settings: `[pytest]\npython_functions = ["check_*"]\n`
+      }
+    ];
+
+    const state = {
+      code: PRESETS[0].code,
+      conftest: PRESETS[0].conftest,
+      settings: PRESETS[0].settings,
+      tab: "code",
+      wasm: null,
+    };
+
+    const testArea = document.getElementById("test-src");
+    const auxArea = document.getElementById("aux-src");
+    const auxHint = document.getElementById("aux-hint");
+    const resultsBody = document.getElementById("results-body");
+    const presetBar = document.getElementById("preset-bar");
+
+    const HINTS = {
+      code: "Mutated across 4 operators",
+      conftest: "Walked statically for fixture mock return values",
+      settings: "Parsed via pure-Rust pytest.toml reader",
+    };
+
+    function syncAuxFromState() {
+      auxArea.value = state[state.tab];
+      auxHint.textContent = HINTS[state.tab];
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.tab === state.tab);
+      });
+    }
+
+    function escapeHtml(text) {
+      return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function diffLine(origSrc, mutSrc, lineNum) {
+      const origLines = origSrc.split("\n");
+      const mutLines = mutSrc.split("\n");
+      const idx = Math.max(0, lineNum - 1);
+      const before = origLines[idx] ?? "";
+      const after = mutLines[idx] ?? "";
+      return `<pre class="diff"><span class="diff-del">- ${lineNum}: ${escapeHtml(before)}</span>\n<span class="diff-add">+ ${lineNum}: ${escapeHtml(after)}</span></pre>`;
+    }
+
+    function runInspection() {
+      if (!state.wasm) return;
+      const t0 = performance.now();
+      const raw = state.wasm.inspect_json(
+        testArea.value,
+        state.code,
+        state.conftest,
+        "pytest.toml",
+        state.settings
+      );
+      const elapsed = performance.now() - t0;
+      const doc = JSON.parse(raw);
+
+      document.getElementById("stat-items").textContent = String(doc.test_items.length);
+      document.getElementById("stat-findings").textContent = String(doc.static_findings.length);
+      document.getElementById("stat-mutants").textContent = String(doc.mutants.length);
+      document.getElementById("stat-time").textContent = `${elapsed.toFixed(1)} ms`;
+
+      let html = "";
+
+      if (doc.test_error || doc.source_error) {
+        html += `<div><div class="section-title">Parse Diagnostics</div>`;
+        if (doc.test_error) html += `<div class="card"><span class="badge badge-warn">test_error</span>${escapeHtml(doc.test_error)}</div>`;
+        if (doc.source_error) html += `<div class="card"><span class="badge badge-warn">source_error</span>${escapeHtml(doc.source_error)}</div>`;
+        html += `</div>`;
+      }
+
+      html += `<div><div class="section-title">Static Tautology Findings (${doc.static_findings.length})</div>`;
+      if (doc.static_findings.length === 0) {
+        html += `<div class="card"><span class="badge badge-ok">clean</span>No static tautologies found under active collection rules.</div>`;
+      } else {
+        for (const f of doc.static_findings) {
+          html += `<div class="card"><span class="badge badge-bad">${escapeHtml(f.kind)}</span><strong>line ${f.line}</strong><div style="margin-top:4px">${escapeHtml(f.detail)}</div></div>`;
+        }
+      }
+      html += `</div>`;
+
+      html += `<div><div class="section-title">Selectable Pytest Items (${doc.test_items.length})</div>`;
+      if (doc.test_items.length === 0) {
+        html += `<div class="card muted">No selectable items (whole_file fallback applies at runtime).</div>`;
+      } else {
+        html += `<div class="chips">${doc.test_items.map((n) => `<span class="chip">${escapeHtml(n)}</span>`).join("")}</div>`;
+      }
+      html += `</div>`;
+
+      html += `<div><div class="section-title">4-Operator Mutation Panel (${doc.mutants.length})</div>`;
+      if (doc.mutants.length === 0) {
+        html += `<div class="card muted">No applicable mutants generated for module.py.</div>`;
+      } else {
+        for (const m of doc.mutants) {
+          html += `<div class="card"><span class="badge badge-info">${escapeHtml(m.kind)}</span><strong>line ${m.line}</strong> &middot; ${escapeHtml(m.detail)}${diffLine(state.code, m.source, m.line)}</div>`;
+        }
+      }
+      html += `</div>`;
+
+      resultsBody.innerHTML = html;
+    }
+
+    PRESETS.forEach((preset, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = preset.name;
+      if (idx === 0) btn.classList.add("active");
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#preset-bar button").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        testArea.value = preset.test;
+        state.code = preset.code;
+        state.conftest = preset.conftest;
+        state.settings = preset.settings;
+        syncAuxFromState();
+        runInspection();
+      });
+      presetBar.appendChild(btn);
+    });
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state[state.tab] = auxArea.value;
+        state.tab = btn.dataset.tab;
+        syncAuxFromState();
+      });
+    });
+
+    testArea.addEventListener("input", runInspection);
+    auxArea.addEventListener("input", () => {
+      state[state.tab] = auxArea.value;
+      runInspection();
+    });
+
+    const themeBtn = document.getElementById("theme-toggle");
+    const themes = ["auto", "dark", "light"];
+    let themeIdx = 0;
+    themeBtn.addEventListener("click", () => {
+      themeIdx = (themeIdx + 1) % themes.length;
+      const mode = themes[themeIdx];
+      document.documentElement.setAttribute("data-theme", mode);
+      themeBtn.textContent = `Theme: ${mode[0].toUpperCase()}${mode.slice(1)}`;
+    });
+
+    testArea.value = PRESETS[0].test;
+    syncAuxFromState();
+
+    import("./ostensible_playground.js").then(async (mod) => {
+      await mod.default();
+      state.wasm = mod;
+      const info = JSON.parse(mod.info_json());
+      document.getElementById("wasm-status").textContent = `WASM v${info.version} Ready`;
+      runInspection();
+    }).catch((err) => {
+      document.getElementById("wasm-status").textContent = "WASM Load Error";
+      resultsBody.innerHTML = `<div class="card"><span class="badge badge-bad">error</span>${escapeHtml(String(err))}</div>`;
+    });
+  </script>
+</body>
+</html>

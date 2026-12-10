@@ -1,0 +1,16 @@
+{
+  "name": "ostensible",
+  "owner": {
+    "name": "david-engelmann"
+  },
+  "metadata": {
+    "description": "The ostensible plugin, listed from the repository that builds it."
+  },
+  "plugins": [
+    {
+      "name": "ostensible",
+      "source": "./",
+      "description": "Mutate code under test and scan mock tautologies to convict pytest tests that cannot fail."
+    }
+  ]
+}

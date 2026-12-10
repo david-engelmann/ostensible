@@ -1,0 +1,16 @@
+{
+  "name": "ostensible",
+  "version": "0.26.0",
+  "description": "Mutate code under test and scan mock tautologies to convict pytest tests that cannot fail.",
+  "author": {
+    "name": "david-engelmann",
+    "url": "https://github.com/david-engelmann"
+  },
+  "homepage": "https://david-engelmann.github.io/ostensible/",
+  "repository": "https://github.com/david-engelmann/ostensible",
+  "documentationUrl": "https://david-engelmann.github.io/ostensible/",
+  "license": "MIT",
+  "keywords": ["testing", "ci", "pytest", "mutation-testing", "verification"],
+  "icon": "./docs/media/icon.png",
+  "skills": "./skills/"
+}

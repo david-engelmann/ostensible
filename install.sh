@@ -33,7 +33,7 @@ OS="$(uname -s)"
 ARCH="$(uname -m)"
 
 case "$OS" in
-    Linux) OS_PART="unknown-linux-gnu" ;;
+    Linux) OS_PART="unknown-linux-musl" ;;
     Darwin) OS_PART="apple-darwin" ;;
     *)
         echo "ostensible install error, unsupported operating system '$OS' (use Cargo or Windows zip release)" >&2
