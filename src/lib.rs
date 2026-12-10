@@ -37,8 +37,8 @@ pub use model::{
 pub use mutations::{generate_mutants, GenerateRefusal};
 pub use runner::{
     analyse_project, analyse_project_with_jobs, analyse_project_with_options,
-    cleanup_active_resources, install_signal_handlers, interrupted_signal, AnalysisOptions,
-    RunnerError,
+    cleanup_active_resources, install_signal_handlers, interrupted_signal,
+    sweep_stale_scratch_dirs, AnalysisOptions, RunnerError,
 };
 pub use settings::{
     file_matches, load_collection_settings, load_collection_settings_with_source, name_matches,

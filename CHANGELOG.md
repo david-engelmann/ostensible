@@ -2,6 +2,13 @@
 
 All notable changes to ostensible are recorded in this file.
 
+## 0.26.1 on 2026-12-10
+
+- Bind Linux `pytest` child processes with `PR_SET_PDEATHSIG` (`SIGKILL`) and parent-PID guard so uncatchable `SIGKILL` of `ostensible` never orphans children on Linux, and sweep stale dead-PID `ostensible-<pid>-<seq>` temp directories on Unix startup (`PORT32-1`).
+- Distinguish `--budget` expiry cleanly from child timeouts via optional per-file `FileVerdict.inconclusive_reason` (`"reason": "budget_exhausted"` in JSON and indented `inconclusive - budget exhausted before this file finished` text line) while preserving byte-identical unbudgeted reports (`PORT32-2`).
+- Include resolved 40-character `scope.base_sha` (`scope base - <base> (<sha>)` in text) alongside `--changed` runs, and fall back fail-safe to all project sources when scoped import parsing and stem matching resolve zero local modules (`PORT32-3`).
+- Document Windows best-effort child termination and RAII cleanup, partial `--check` semantics under `--budget`, and shallow-clone `fetch-depth: 0` guidance, align 16-chapter handbook references, add existing-CI workflow verification in `ci.yml`, and gate releases on a 6-cell `debian:12`, `ubuntu:22.04`, and `almalinux:9` Linux container smoke matrix in `release.yml` (`PORT32-4`).
+
 ## 0.26.0 on 2026-12-10
 
 - Enforce `--timeout SECONDS` strictly per single `pytest` file invocation (retiring the item-count multiplier) and fix `whole_file` baseline timeouts to report `inconclusive` (`PORT31-1`).
@@ -10,7 +17,7 @@ All notable changes to ostensible are recorded in this file.
 - Add `--changed BASE` and repeatable `--file PATH` PR scoping, judging only selected test files and mutating only their statically imported source modules with additive `scope` metadata (`PORT31-4`).
 - Add repeatable `--pytest-arg ARG` pass-through for extra `pytest` flags in existing CI jobs (`PORT31-5`).
 - Add `#[cfg(target_arch = "wasm32")]` inline parser/scanner/unparser execution and pure-memory `inspect_source_str` API (`PORT31-6`).
-- Ship zero-server browser WASM Tautology & Mutation Lab (`playground/`), `examples/bench.rs`, reusable `action.yml`, Windows `install.ps1`, portable static `musl` Linux release archives, Homebrew formula, agent skill/plugins, deterministic brand media, 14-chapter handbook, SLSA attestation on `SHA256SUMS`, and OIDC `crates.io` Trusted Publishing (`PORT31-7`).
+- Ship zero-server browser WASM Tautology & Mutation Lab (`playground/`), `examples/bench.rs`, reusable `action.yml`, Windows `install.ps1`, rename Linux release archives from `*-unknown-linux-gnu.tar.gz` to portable static `*-unknown-linux-musl.tar.gz` (`x86_64` and `aarch64`), update `install.sh`, add Homebrew formula, agent skill/plugins, deterministic brand media, 16-chapter handbook, SLSA attestation on `SHA256SUMS`, and OIDC `crates.io` Trusted Publishing (`PORT31-7`).
 
 ## 0.25.0 on 2026-12-03
 

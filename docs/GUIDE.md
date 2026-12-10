@@ -20,7 +20,7 @@ For releases cut from `v0.20.0` onward on Linux (`x86_64`, `aarch64`) and macOS 
 curl -fsSL https://raw.githubusercontent.com/david-engelmann/ostensible/main/install.sh | sh
 ```
 
-Pin a specific release tag that carries release archives by setting `OSTENSIBLE_VERSION` (for example `OSTENSIBLE_VERSION=v0.26.0`). Because `install.sh` does not edit shell profile files, ensure `$HOME/.local/bin` (or your custom `$OSTENSIBLE_INSTALL_DIR`) stands on `PATH` in your shell (`export PATH="$HOME/.local/bin:$PATH"`). On Windows (`x86_64-pc-windows-msvc`), run `install.ps1` or download the `.zip` archive and its `.sha256` file from the GitHub Releases page.
+Pin a specific release tag that carries release archives by passing `--version v0.26.1` or setting `OSTENSIBLE_VERSION=v0.26.1`. Because `install.sh` does not edit shell profile files, ensure `$HOME/.local/bin` (or your custom `--bin-dir` / `$OSTENSIBLE_INSTALL_DIR`) stands on `PATH` in your shell (`export PATH="$HOME/.local/bin:$PATH"`). On Windows (`x86_64-pc-windows-msvc`), run `install.ps1` or download the `.zip` archive and its `.sha256` file from the GitHub Releases page.
 
 ## Preparing Your Python Environment
 

@@ -77,6 +77,10 @@ fn verdict_lines(verdict: &FileVerdict, lines: &mut Vec<String>) {
         lines.push(
             "  the unmutated run already fails so this file is not judged decorative".to_string(),
         );
+    } else if verdict.status() == "inconclusive"
+        && verdict.inconclusive_reason.as_deref() == Some("budget_exhausted")
+    {
+        lines.push("  inconclusive - budget exhausted before this file finished".to_string());
     } else if verdict.outcomes.is_empty() {
         lines.push("  no mutant in the fixed panel applied".to_string());
     } else if verdict.status() == "decorative_candidate" {
@@ -113,7 +117,10 @@ pub fn to_text(analysis: &Analysis) -> String {
         }
     }
     if let Some(base) = &analysis.scope_base {
-        lines.push(format!("scope base - {}", base));
+        match &analysis.scope_base_sha {
+            Some(sha) => lines.push(format!("scope base - {base} ({sha})")),
+            None => lines.push(format!("scope base - {base}")),
+        }
     }
     if !analysis.scope_files.is_empty() {
         lines.push(format!("scope files - {}", analysis.scope_files.join(", ")));

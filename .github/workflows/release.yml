@@ -234,8 +234,73 @@ jobs:
           name: binary-${{ matrix.target }}
           path: release-staging/*
 
-  github-release:
+  smoke-linux-containers:
     needs: [resolve, verify, binaries]
+    if: needs.resolve.outputs.tag != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            image: debian:12
+          - runner: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            image: ubuntu:22.04
+          - runner: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            image: almalinux:9
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            image: debian:12
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            image: ubuntu:22.04
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            image: almalinux:9
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: binary-${{ matrix.target }}
+          path: dist
+      - name: Smoke test static musl binary inside ${{ matrix.image }}
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          set -eu
+          mkdir -p extracted
+          tar -xzf dist/*.tar.gz -C extracted
+          chmod +x extracted/ostensible
+          docker run --rm \
+            -v "$PWD/extracted:/opt/ostensible:ro" \
+            -v "$PWD/examples/demo_project:/work/demo_project:ro" \
+            "$IMAGE" sh -eu -c '
+              if command -v apt-get >/dev/null 2>&1; then
+                DEBIAN_FRONTEND=noninteractive apt-get update -qq
+                DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 python3-pytest >/dev/null
+              elif command -v dnf >/dev/null 2>&1; then
+                dnf install -y -q python3 python3-pip >/dev/null
+                python3 -m pip install -q pytest
+              else
+                echo "Unsupported image package manager" >&2
+                exit 1
+              fi
+              /opt/ostensible/ostensible --version
+              REPORT="$(/opt/ostensible/ostensible /work/demo_project)"
+              printf "%s\n" "$REPORT"
+              printf "%s\n" "$REPORT" | grep -q "test_calc.py - can_fail"
+              printf "%s\n" "$REPORT" | grep -q "test_greeter.py - decorative_candidate"
+            '
+
+  github-release:
+    needs: [resolve, verify, binaries, smoke-linux-containers]
     if: needs.resolve.outputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
