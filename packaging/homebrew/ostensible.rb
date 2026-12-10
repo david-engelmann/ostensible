@@ -1,30 +1,30 @@
 class Ostensible < Formula
   desc "Mutate code under test and scan mock tautologies to convict tests that cannot fail"
   homepage "https://david-engelmann.github.io/ostensible/"
-  version "0.26.0"
+  version "0.26.1"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/david-engelmann/ostensible/releases/download/v0.26.0/ostensible-v0.26.0-aarch64-apple-darwin.tar.gz"
-      sha256 "83ff40ba5754e83ea4260ce4cbaf8c23757ef4eedbce4e0ccb7342f0161cb85e"
+      url "https://github.com/david-engelmann/ostensible/releases/download/v0.26.1/ostensible-v0.26.1-aarch64-apple-darwin.tar.gz"
+      sha256 "d31c8266952624845b6714dff0a134fce85d8f64d3b1f08a046c7e5e819b4ed0"
     end
 
     on_intel do
-      url "https://github.com/david-engelmann/ostensible/releases/download/v0.26.0/ostensible-v0.26.0-x86_64-apple-darwin.tar.gz"
-      sha256 "0122debdef701a5f5030cf48d37ed2dfb98285a634cc943e8934ef4e7e2b510e"
+      url "https://github.com/david-engelmann/ostensible/releases/download/v0.26.1/ostensible-v0.26.1-x86_64-apple-darwin.tar.gz"
+      sha256 "129eca68ef08490f9fdffdd2062425c70fce0a307df306ae208ba68ad2b668b5"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/david-engelmann/ostensible/releases/download/v0.26.0/ostensible-v0.26.0-aarch64-unknown-linux-musl.tar.gz"
-      sha256 "339332614d0aa33c02e9f9567b3da9e1aa33158bbddd48bdc6022ed87cf99881"
+      url "https://github.com/david-engelmann/ostensible/releases/download/v0.26.1/ostensible-v0.26.1-aarch64-unknown-linux-musl.tar.gz"
+      sha256 "f8c87cfdb2666fc643903d32a65a369e958ff79fe7b0b2b48cb1cda01612cd42"
     end
 
     on_intel do
-      url "https://github.com/david-engelmann/ostensible/releases/download/v0.26.0/ostensible-v0.26.0-x86_64-unknown-linux-musl.tar.gz"
-      sha256 "fad5aef59cb260fe663efbe928f89210770b29c11bf55c33739d1a272911b183"
+      url "https://github.com/david-engelmann/ostensible/releases/download/v0.26.1/ostensible-v0.26.1-x86_64-unknown-linux-musl.tar.gz"
+      sha256 "a7b79e3334726758752e003708688103633c6e6b1fec8edd9809d06e2ef1d1bc"
     end
   end
 
