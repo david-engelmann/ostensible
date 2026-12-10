@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DOCS_MEDIA = REPO_ROOT / "docs" / "media"
-VERSION = "0.26.0"
+VERSION = "0.26.1"
 VERSION_TAG = f"v{VERSION}"
 
 THEMES = {
