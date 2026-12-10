@@ -141,8 +141,8 @@ fn test_the_usage_line_names_the_new_flags() {
     assert_eq!(output.status.code(), Some(0));
     assert!(
         stdout_text(&output).starts_with(
-            // Mechanical consequence of PORT30-4 adding [--completions SHELL] to USAGE.
-            "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] [--completions SHELL] <project>"
+            // Mechanical consequence of PORT30-4 and PORT31 adding launch CLI flags to USAGE.
+            "usage: ostensible [--json] [--timeout SECONDS] [--budget SECONDS] [--python PATH] [--changed BASE] [--file PATH] [--pytest-arg ARG] [--check] [--version] [--jobs N] [--completions SHELL] <project>"
         )
     );
 }

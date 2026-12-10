@@ -72,8 +72,8 @@ fn mixed_project(root: &Path) -> PathBuf {
     project
 }
 
-// Mechanical consequence of PORT30-4 adding [--completions SHELL] to USAGE.
-const USAGE_LINE: &str = "usage: ostensible [--json] [--timeout SECONDS] [--python PATH] [--check] [--version] [--jobs N] [--completions SHELL] <project>";
+// Mechanical consequence of PORT30-4 and PORT31 adding new flags to USAGE.
+const USAGE_LINE: &str = "usage: ostensible [--json] [--timeout SECONDS] [--budget SECONDS] [--python PATH] [--changed BASE] [--file PATH] [--pytest-arg ARG] [--check] [--version] [--jobs N] [--completions SHELL] <project>";
 
 fn refusal_text(cause: &str) -> String {
     format!("{USAGE_LINE}\nostensible: error: {cause}\n")
@@ -319,20 +319,25 @@ fn test_progress_lines_stand_where_the_error_stream_is_a_terminal() {
 
 #[test]
 fn test_two_slow_items_keep_their_standing_budgets() {
-    // The batched deadline stands at the timeout multiplied
-    // by the items the run carries. Two items of 2 seconds
-    // under a timeout of 3 stand green together only under
-    // the multiplied deadline, an unscaled deadline killing
-    // the run inside the second item.
+    // Recorded PORT31-1 amendment: --timeout strictly bounds each single
+    // pytest file invocation without multiplying by item count. Two 1.2s
+    // items (~2.4s total) time out as inconclusive under --timeout 1.5
+    // (failing pre-fix where 1.5*2 = 3.0 passed) and run cleanly as
+    // can_fail under generous --timeout 10.0.
     let root = scratch("budgets");
     let project = root.join("proj");
     write(&project.join("slow.py"), "def drift():\n    return 1\n");
     write(
         &project.join("test_slow.py"),
-        "import time\n\nfrom slow import drift\n\n\ndef test_first():\n    time.sleep(2)\n    assert drift() == 1\n\n\ndef test_second():\n    time.sleep(2)\n    assert drift() == 1\n",
+        "import time\n\nfrom slow import drift\n\n\ndef test_first():\n    time.sleep(1.2)\n    assert drift() == 1\n\n\ndef test_second():\n    time.sleep(1.2)\n    assert drift() == 1\n",
     );
+    let capped =
+        analyse_project(&project, 1.5, Path::new("python3")).expect("the capped analysis answers");
+    for function in &capped.verdicts[0].functions {
+        assert_eq!(function.status(), "inconclusive");
+    }
     let analysis =
-        analyse_project(&project, 3.0, Path::new("python3")).expect("the analysis answers");
+        analyse_project(&project, 10.0, Path::new("python3")).expect("the analysis answers");
     let functions = &analysis.verdicts[0].functions;
     assert_eq!(functions.len(), 2);
     for function in functions {
@@ -461,33 +466,26 @@ fn test_the_interfering_shape_reads_as_the_whole_file_run_reads_it() {
 
 #[test]
 fn test_an_item_past_its_own_timeout_but_inside_the_batch_deadline_is_judged_on_its_content() {
-    // The deadline parting in its second direction, stated
-    // by amendment the second. The red team confirmed the
-    // parting at a timeout of three with a four second
-    // sleep over two items, and this pin stands scaled out
-    // from that reproduction, four items under a timeout
-    // of five with the slow item sleeping nine, so the
-    // batched deadline stands at twenty and the headroom
-    // over the sleep at eleven seconds against this box's
-    // slow interpreter starts, the parting scaling with
-    // the timeout and the item count together. The slow
-    // item sleeps past the budget the per item reading
-    // gave it and finishes inside the batched deadline, so
-    // the batch judges it on its content and it stands
-    // can_fail, where the per item reading reads it timed
-    // out as inconclusive, and this pin fails on the base
-    // head. Each mutant run carries the same nine seconds
-    // and no more, the paired source's panel standing
-    // small.
+    // Recorded PORT31-1 amendment: --timeout is enforced per file run rather
+    // than multiplied by item count. A 4-item file whose slow item sleeps
+    // 2.5s hits the strict --timeout 1.5 deadline and reads inconclusive
+    // (whereas pre-fix 1.5*4 = 6.0 let it finish), and passes cleanly
+    // under --timeout 10.0.
     let root = scratch("over-budget");
     let project = root.join("proj");
     write(&project.join("drift.py"), "def drift():\n    return 1\n");
     write(
         &project.join("test_drift.py"),
-        "import time\n\nfrom drift import drift\n\n\ndef test_quick_one():\n    assert drift() == 1\n\n\ndef test_quick_two():\n    assert drift() == 1\n\n\ndef test_quick_three():\n    assert drift() == 1\n\n\ndef test_slow():\n    time.sleep(9)\n    assert drift() == 1\n",
+        "import time\n\nfrom drift import drift\n\n\ndef test_quick_one():\n    assert drift() == 1\n\n\ndef test_quick_two():\n    assert drift() == 1\n\n\ndef test_quick_three():\n    assert drift() == 1\n\n\ndef test_slow():\n    time.sleep(2.5)\n    assert drift() == 1\n",
     );
+    let capped =
+        analyse_project(&project, 1.5, Path::new("python3")).expect("the capped analysis answers");
+    assert_eq!(capped.verdicts[0].functions.len(), 4);
+    for function in &capped.verdicts[0].functions {
+        assert_eq!(function.status(), "inconclusive");
+    }
     let analysis =
-        analyse_project(&project, 5.0, Path::new("python3")).expect("the analysis answers");
+        analyse_project(&project, 10.0, Path::new("python3")).expect("the analysis answers");
     let functions = &analysis.verdicts[0].functions;
     assert_eq!(functions.len(), 4);
     for function in functions {

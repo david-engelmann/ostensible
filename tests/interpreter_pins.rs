@@ -87,7 +87,9 @@ fn test_the_python_flag_names_the_interpreter() {
 #[test]
 fn test_the_equals_form_and_abbreviation_name_the_interpreter() {
     let demo = demo_project();
-    let output = door(&["--py=python3", &demo]);
+    // Mechanical consequence of PORT31-5 adding --pytest-arg alongside --python:
+    // --py is now ambiguous, so carry to --pyth.
+    let output = door(&["--pyth=python3", &demo]);
     assert_eq!(output.status.code(), Some(0));
     assert!(!stdout_text(&output).is_empty());
 }
