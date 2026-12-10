@@ -165,10 +165,14 @@ pub fn cleanup_active_resources() {
 
 /// Sweep orphaned `ostensible-<pid>-<seq>` temp directories belonging to dead Unix processes.
 pub fn sweep_stale_scratch_dirs() {
+    sweep_stale_scratch_dirs_in(&std::env::temp_dir(), None);
+}
+
+fn sweep_stale_scratch_dirs_in(temp_root: &Path, protected_project: Option<&Path>) {
     #[cfg(unix)]
     {
         let my_pid = std::process::id() as i32;
-        let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else {
+        let Ok(entries) = std::fs::read_dir(temp_root) else {
             return;
         };
         for entry in entries.flatten() {
@@ -201,6 +205,13 @@ pub fn sweep_stale_scratch_dirs() {
             if pid <= 0 || pid == my_pid {
                 continue;
             }
+            if let Some(protected) = protected_project {
+                if let Ok(canon_entry) = std::fs::canonicalize(entry.path()) {
+                    if protected.starts_with(&canon_entry) {
+                        continue;
+                    }
+                }
+            }
             // SAFETY: kill(pid, 0) probes whether the owning pid still exists without delivering a signal.
             let alive = unsafe { sys_signals::kill(pid, 0) == 0 };
             if !alive && std::io::Error::last_os_error().raw_os_error() == Some(sys_signals::ESRCH)
@@ -209,6 +220,8 @@ pub fn sweep_stale_scratch_dirs() {
             }
         }
     }
+    #[cfg(not(unix))]
+    let _ = (temp_root, protected_project);
 }
 
 struct ScratchGuard {
@@ -726,13 +739,16 @@ fn spawn_pytest_process(
             // SAFETY: pre_exec invokes only async-signal-safe syscalls between fork and exec.
             unsafe {
                 cmd.pre_exec(move || {
-                    linux_pdeath::prctl(
+                    if linux_pdeath::prctl(
                         linux_pdeath::PR_SET_PDEATHSIG,
                         linux_pdeath::SIGKILL,
                         0,
                         0,
                         0,
-                    );
+                    ) != 0
+                    {
+                        return Err(std::io::Error::last_os_error());
+                    }
                     if linux_pdeath::getppid() != parent_pid {
                         linux_pdeath::_exit(1);
                     }
@@ -1590,10 +1606,10 @@ pub fn analyse_project_with_options(
     interpreter: &Path,
     options: &AnalysisOptions,
 ) -> Result<Analysis> {
-    sweep_stale_scratch_dirs();
-    let jobs = options.jobs.max(1);
     let project = std::fs::canonicalize(project)
         .map_err(|_| RunnerError::new("the project could not be read"))?;
+    sweep_stale_scratch_dirs_in(&std::env::temp_dir(), Some(&project));
+    let jobs = options.jobs.max(1);
     let timeout = Duration::from_secs_f64(timeout_seconds.max(0.0));
     let budget_deadline = options
         .budget_seconds
@@ -1873,4 +1889,41 @@ pub fn analyse_project_with_options(
         scope_base_sha,
         scope_files,
     })
+}
+
+#[cfg(all(test, unix))]
+mod sweep_tests {
+    use super::sweep_stale_scratch_dirs_in;
+    use std::process::Command;
+
+    #[test]
+    fn test_sweep_skips_ancestor_of_protected_project_and_cleans_siblings() {
+        let root =
+            std::env::temp_dir().join(format!("ostensible-sweep-unit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+
+        let mut short_child = Command::new("sh").args(["-c", "exit 0"]).spawn().unwrap();
+        let dead_pid = short_child.id();
+        let _ = short_child.wait();
+
+        let ancestor_stale = root.join(format!("ostensible-{dead_pid}-1"));
+        let nested_proj = ancestor_stale.join("nested_proj");
+        let sibling_stale = root.join(format!("ostensible-{dead_pid}-2"));
+        std::fs::create_dir_all(&nested_proj).unwrap();
+        std::fs::create_dir_all(&sibling_stale).unwrap();
+
+        let canon_proj = std::fs::canonicalize(&nested_proj).unwrap();
+        sweep_stale_scratch_dirs_in(&root, Some(&canon_proj));
+
+        assert!(
+            ancestor_stale.exists(),
+            "sweep must preserve stale scratch directory that is an ancestor of the protected project"
+        );
+        assert!(
+            !sibling_stale.exists(),
+            "sweep must still remove unrelated sibling dead-PID scratch directories"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
