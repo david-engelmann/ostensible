@@ -223,6 +223,7 @@ pub struct FileVerdict {
     pub no_tests: bool,
     pub partial_selection: bool,
     pub baseline_timed_out: bool,
+    pub inconclusive_reason: Option<String>,
 }
 
 impl FileVerdict {
@@ -321,7 +322,7 @@ impl FileVerdict {
     }
 
     pub fn to_dict(&self) -> JsonValue {
-        JsonValue::Object(vec![
+        let mut pairs = vec![
             ("path".to_string(), JsonValue::Str(self.path.clone())),
             (
                 "test_functions".to_string(),
@@ -354,7 +355,11 @@ impl FileVerdict {
                 "surviving_mutants".to_string(),
                 JsonValue::List(self.survivors().iter().map(|item| item.to_dict()).collect()),
             ),
-        ])
+        ];
+        if let Some(reason) = &self.inconclusive_reason {
+            pairs.push(("reason".to_string(), JsonValue::Str(reason.clone())));
+        }
+        JsonValue::Object(pairs)
     }
 }
 
@@ -373,6 +378,7 @@ pub struct Analysis {
     pub budget_seconds: Option<f64>,
     pub budget_exhausted: bool,
     pub scope_base: Option<String>,
+    pub scope_base_sha: Option<String>,
     pub scope_files: Vec<String>,
 }
 
@@ -434,6 +440,9 @@ impl Analysis {
             let mut scope_pairs = Vec::new();
             if let Some(base) = &self.scope_base {
                 scope_pairs.push(("base".to_string(), JsonValue::Str(base.clone())));
+            }
+            if let Some(sha) = &self.scope_base_sha {
+                scope_pairs.push(("base_sha".to_string(), JsonValue::Str(sha.clone())));
             }
             scope_pairs.push((
                 "files".to_string(),

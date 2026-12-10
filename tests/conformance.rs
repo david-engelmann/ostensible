@@ -322,6 +322,8 @@ fn build_verdict(spec: &JVal) -> FileVerdict {
         no_tests: spec.get("no_tests").as_bool(),
         partial_selection: spec.get("partial_selection").as_bool(),
         baseline_timed_out: false,
+        // Mechanical consequence of PORT32-2 adding inconclusive_reason to FileVerdict.
+        inconclusive_reason: None,
     }
 }
 
@@ -368,6 +370,8 @@ fn build_analysis(spec: &JVal) -> Analysis {
         budget_seconds: None,
         budget_exhausted: false,
         scope_base: None,
+        // Mechanical consequence of PORT32-3 adding scope_base_sha to Analysis.
+        scope_base_sha: None,
         scope_files: Vec::new(),
     }
 }

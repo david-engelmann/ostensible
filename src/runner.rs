@@ -54,6 +54,7 @@ static SIGNAL_INIT: Once = Once::new();
 
 #[cfg(unix)]
 mod sys_signals {
+    pub const ESRCH: i32 = 3;
     pub const SIGINT: i32 = 2;
     pub const SIGKILL: i32 = 9;
     pub const SIGTERM: i32 = 15;
@@ -61,6 +62,18 @@ mod sys_signals {
     extern "C" {
         pub fn kill(pid: i32, sig: i32) -> i32;
         pub fn signal(sig: i32, handler: extern "C" fn(i32)) -> usize;
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod linux_pdeath {
+    pub const PR_SET_PDEATHSIG: i32 = 1;
+    pub const SIGKILL: usize = 9;
+
+    extern "C" {
+        pub fn prctl(option: i32, arg2: usize, arg3: usize, arg4: usize, arg5: usize) -> i32;
+        pub fn getppid() -> i32;
+        pub fn _exit(status: i32) -> !;
     }
 }
 
@@ -146,6 +159,54 @@ pub fn cleanup_active_resources() {
         drop(dirs);
         for dir in paths {
             let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+}
+
+/// Sweep orphaned `ostensible-<pid>-<seq>` temp directories belonging to dead Unix processes.
+pub fn sweep_stale_scratch_dirs() {
+    #[cfg(unix)]
+    {
+        let my_pid = std::process::id() as i32;
+        let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if !kind.is_dir() {
+                continue;
+            }
+            let name = entry.file_name();
+            let Some(name_str) = name.to_str() else {
+                continue;
+            };
+            let Some(rest) = name_str.strip_prefix("ostensible-") else {
+                continue;
+            };
+            let Some((pid_part, seq_part)) = rest.split_once('-') else {
+                continue;
+            };
+            if pid_part.is_empty()
+                || seq_part.is_empty()
+                || !pid_part.bytes().all(|b| b.is_ascii_digit())
+                || !seq_part.bytes().all(|b| b.is_ascii_digit())
+            {
+                continue;
+            }
+            let Ok(pid) = pid_part.parse::<i32>() else {
+                continue;
+            };
+            if pid <= 0 || pid == my_pid {
+                continue;
+            }
+            // SAFETY: kill(pid, 0) probes whether the owning pid still exists without delivering a signal.
+            let alive = unsafe { sys_signals::kill(pid, 0) == 0 };
+            if !alive && std::io::Error::last_os_error().raw_os_error() == Some(sys_signals::ESRCH)
+            {
+                let _ = std::fs::remove_dir_all(entry.path());
+            }
         }
     }
 }
@@ -637,6 +698,7 @@ enum RunOutcome {
     Passed,
     Failed,
     Timeout,
+    BudgetExhausted,
     Empty,
 }
 
@@ -658,6 +720,26 @@ fn spawn_pytest_process(
     {
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
+        #[cfg(target_os = "linux")]
+        {
+            let parent_pid = std::process::id() as i32;
+            // SAFETY: pre_exec invokes only async-signal-safe syscalls between fork and exec.
+            unsafe {
+                cmd.pre_exec(move || {
+                    linux_pdeath::prctl(
+                        linux_pdeath::PR_SET_PDEATHSIG,
+                        linux_pdeath::SIGKILL,
+                        0,
+                        0,
+                        0,
+                    );
+                    if linux_pdeath::getppid() != parent_pid {
+                        linux_pdeath::_exit(1);
+                    }
+                    Ok(())
+                });
+            }
+        }
     }
     let child = cmd
         .spawn()
@@ -1137,27 +1219,32 @@ fn imported_sources(
     if !matched.is_empty() {
         return matched;
     }
-    // Fall back to stem-matched source file only (never unrelated modules in scoped mode).
+    // Fail-safe fallback for unparsed dynamic imports or custom layouts: try stem match, then all sources.
     let stem = test_file
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
     let wanted = if let Some(rest) = stem.strip_prefix("test_") {
-        rest.to_string()
-    } else if let Some(rest) = stem.strip_suffix("_test.py") {
-        format!("{rest}.py")
+        Some(rest.to_string())
     } else {
-        return Vec::new();
+        stem.strip_suffix("_test.py")
+            .map(|rest| format!("{rest}.py"))
     };
-    sources
-        .iter()
-        .filter(|path| {
-            path.file_name()
-                .map(|name| name.to_string_lossy() == wanted)
-                .unwrap_or(false)
-        })
-        .cloned()
-        .collect()
+    if let Some(wanted_name) = wanted {
+        let stem_matched: Vec<PathBuf> = sources
+            .iter()
+            .filter(|path| {
+                path.file_name()
+                    .map(|name| name.to_string_lossy() == wanted_name)
+                    .unwrap_or(false)
+            })
+            .cloned()
+            .collect();
+        if !stem_matched.is_empty() {
+            return stem_matched;
+        }
+    }
+    sources.to_vec()
 }
 
 /// The mutants of one test file over its paired (or statically imported) sources.
@@ -1248,9 +1335,9 @@ fn baseline_unit(context: &UnitContext, test_file: &Path, items: &[String]) -> R
     if context.budget_expired() {
         context.progress.baseline_done();
         return Ok(if items.is_empty() {
-            Baseline::Whole(RunOutcome::Timeout)
+            Baseline::Whole(RunOutcome::BudgetExhausted)
         } else {
-            Baseline::Items(vec![RunOutcome::Timeout; items.len()])
+            Baseline::Items(vec![RunOutcome::BudgetExhausted; items.len()])
         });
     }
     let relative_test = test_file.strip_prefix(context.project).unwrap_or(test_file);
@@ -1294,9 +1381,9 @@ fn mutant_unit(
     if context.budget_expired() {
         context.progress.mutant_done();
         return Ok(if items.is_empty() {
-            MutantRun::Whole(RunOutcome::Timeout)
+            MutantRun::Whole(RunOutcome::BudgetExhausted)
         } else {
-            MutantRun::Items(vec![RunOutcome::Timeout; items.len()])
+            MutantRun::Items(vec![RunOutcome::BudgetExhausted; items.len()])
         });
     }
     let relative_test = test_file.strip_prefix(context.project).unwrap_or(test_file);
@@ -1368,7 +1455,7 @@ fn relative_ancestor_label(project: &Path, ancestor: &Path) -> String {
     "..".to_string()
 }
 
-fn resolve_changed_tests(project: &Path, base: &str) -> Result<Vec<PathBuf>> {
+fn resolve_changed_tests(project: &Path, base: &str) -> Result<(String, Vec<PathBuf>)> {
     let top_out = Command::new("git")
         .args(["-C"])
         .arg(project)
@@ -1393,6 +1480,7 @@ fn resolve_changed_tests(project: &Path, base: &str) -> Result<Vec<PathBuf>> {
     if !verify.status.success() {
         return Err(RunnerError::new(&format!("invalid git base ref - {base}")));
     }
+    let verified_sha = String::from_utf8_lossy(&verify.stdout).trim().to_string();
     let merge_base_out = Command::new("git")
         .args(["-C"])
         .arg(&repo_root)
@@ -1403,7 +1491,7 @@ fn resolve_changed_tests(project: &Path, base: &str) -> Result<Vec<PathBuf>> {
         Some(out) if out.status.success() => {
             String::from_utf8_lossy(&out.stdout).trim().to_string()
         }
-        _ => base.to_string(),
+        _ => verified_sha,
     };
     let diff_out = Command::new("git")
         .args(["-C"])
@@ -1444,7 +1532,7 @@ fn resolve_changed_tests(project: &Path, base: &str) -> Result<Vec<PathBuf>> {
             }
         }
     }
-    Ok(paths)
+    Ok((compare_ref, paths))
 }
 
 fn resolve_explicit_files(project: &Path, files: &[PathBuf]) -> Result<Vec<PathBuf>> {
@@ -1502,6 +1590,7 @@ pub fn analyse_project_with_options(
     interpreter: &Path,
     options: &AnalysisOptions,
 ) -> Result<Analysis> {
+    sweep_stale_scratch_dirs();
     let jobs = options.jobs.max(1);
     let project = std::fs::canonicalize(project)
         .map_err(|_| RunnerError::new("the project could not be read"))?;
@@ -1528,10 +1617,12 @@ pub fn analyse_project_with_options(
     }
     let (discovered_tests, mut sources) = discover(&project, &settings)?;
     let scoped = options.changed_base.is_some() || !options.test_files.is_empty();
+    let mut scope_base_sha: Option<String> = None;
     let selected_tests: Vec<PathBuf> = if scoped {
         let mut allowed: Vec<PathBuf> = Vec::new();
         if let Some(base) = &options.changed_base {
-            let changed = resolve_changed_tests(&project, base)?;
+            let (resolved_sha, changed) = resolve_changed_tests(&project, base)?;
+            scope_base_sha = Some(resolved_sha);
             for test in &discovered_tests {
                 if changed.contains(test) && !allowed.contains(test) {
                     allowed.push(test.clone());
@@ -1661,25 +1752,32 @@ pub fn analyse_project_with_options(
                 let (baseline_ok, baseline_timed_out, no_tests) = match whole {
                     RunOutcome::Empty => (false, false, true),
                     RunOutcome::Passed => (true, false, false),
-                    RunOutcome::Timeout => (false, true, false),
+                    RunOutcome::Timeout | RunOutcome::BudgetExhausted => (false, true, false),
                     RunOutcome::Failed => (false, false, false),
                 };
+                let mut file_budget_hit = whole == RunOutcome::BudgetExhausted;
                 let mut outcomes: Vec<MutantOutcome> = Vec::new();
                 if whole == RunOutcome::Passed {
                     for (mutant_index, job) in mutants_per_file[index].iter().enumerate() {
                         let slot = unit_of[index][mutant_index].expect("the unit stands");
                         let run = unit_runs[slot].take().expect("the unit ran");
                         if let MutantRun::Whole(outcome) = run {
+                            if outcome == RunOutcome::BudgetExhausted {
+                                file_budget_hit = true;
+                            }
                             outcomes.push(MutantOutcome {
                                 source_path: job.source_path.clone(),
                                 mutant: job.mutant.clone(),
                                 killed: outcome == RunOutcome::Failed,
-                                timed_out: outcome == RunOutcome::Timeout,
+                                timed_out: matches!(
+                                    outcome,
+                                    RunOutcome::Timeout | RunOutcome::BudgetExhausted
+                                ),
                             });
                         }
                     }
                 }
-                verdicts.push(FileVerdict {
+                let mut verdict = FileVerdict {
                     path: relative_posix(relative_test, Path::new("")),
                     test_functions: Vec::new(),
                     baseline_ok,
@@ -1689,9 +1787,15 @@ pub fn analyse_project_with_options(
                     no_tests,
                     partial_selection: false,
                     baseline_timed_out,
-                });
+                    inconclusive_reason: None,
+                };
+                if file_budget_hit && verdict.status() == "inconclusive" {
+                    verdict.inconclusive_reason = Some("budget_exhausted".to_string());
+                }
+                verdicts.push(verdict);
             }
             Baseline::Items(base_outcomes) => {
+                let mut file_budget_hit = base_outcomes.contains(&RunOutcome::BudgetExhausted);
                 let mut function_verdicts: Vec<FunctionVerdict> = items
                     .iter()
                     .zip(base_outcomes.iter())
@@ -1699,7 +1803,10 @@ pub fn analyse_project_with_options(
                         name: name.clone(),
                         baseline_ok: *outcome == RunOutcome::Passed,
                         outcomes: Vec::new(),
-                        baseline_timed_out: *outcome == RunOutcome::Timeout,
+                        baseline_timed_out: matches!(
+                            *outcome,
+                            RunOutcome::Timeout | RunOutcome::BudgetExhausted
+                        ),
                     })
                     .collect();
                 for (mutant_index, job) in mutants_per_file[index].iter().enumerate() {
@@ -1711,11 +1818,17 @@ pub fn analyse_project_with_options(
                                 continue;
                             }
                             let outcome = outcomes[function_index];
+                            if outcome == RunOutcome::BudgetExhausted {
+                                file_budget_hit = true;
+                            }
                             function.outcomes.push(MutantOutcome {
                                 source_path: job.source_path.clone(),
                                 mutant: job.mutant.clone(),
                                 killed: outcome == RunOutcome::Failed,
-                                timed_out: outcome == RunOutcome::Timeout,
+                                timed_out: matches!(
+                                    outcome,
+                                    RunOutcome::Timeout | RunOutcome::BudgetExhausted
+                                ),
                             });
                         }
                     }
@@ -1725,7 +1838,7 @@ pub fn analyse_project_with_options(
                 let partial_selection =
                     has_unselected_test_shapes(source_text, items, Some(&settings))
                         .map_err(|refusal| RunnerError::new(&refusal.message))?;
-                verdicts.push(FileVerdict {
+                let mut verdict = FileVerdict {
                     path: relative_posix(relative_test, Path::new("")),
                     test_functions: items.clone(),
                     baseline_ok,
@@ -1735,7 +1848,12 @@ pub fn analyse_project_with_options(
                     no_tests: false,
                     partial_selection,
                     baseline_timed_out: false,
-                });
+                    inconclusive_reason: None,
+                };
+                if file_budget_hit && verdict.status() == "inconclusive" {
+                    verdict.inconclusive_reason = Some("budget_exhausted".to_string());
+                }
+                verdicts.push(verdict);
             }
         }
     }
@@ -1752,6 +1870,7 @@ pub fn analyse_project_with_options(
         budget_seconds: options.budget_seconds,
         budget_exhausted: budget_exhausted.load(Ordering::SeqCst),
         scope_base: options.changed_base.clone(),
+        scope_base_sha,
         scope_files,
     })
 }
