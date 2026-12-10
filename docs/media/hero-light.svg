@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 390" width="960" height="390" role="img" aria-label="ostensible static tautology scan and four-family mutation panel">
+  <title>ostensible v0.26.0 static mock tautology scan and four-family pytest mutation panel</title>
+  <defs>
+    <pattern id="grid-light" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#d1ccc0" opacity="0.45"/>
+    </pattern>
+  </defs>
+  <rect width="960" height="390" rx="20" fill="#f7f6f2" stroke="#d6d1c4" stroke-width="1.5"/>
+  <rect width="960" height="390" rx="20" fill="url(#grid-light)"/>
+  <text x="30" y="40" fill="#be123c" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="700" letter-spacing="1.2">FALSIFIABILITY AUDIT  /  OSTENSIBLE v0.26.0</text>
+  <text x="30" y="70" fill="#111827" font-family="'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="750">A green test proves nothing if it cannot fail. <tspan fill="#6b7280" font-size="15.5" font-weight="450">Convict mock tautologies and decorative tests.</tspan></text>
+
+  <rect x="28" y="96" width="302" height="232" rx="14" fill="#ffffff" stroke="#d1ccc0" stroke-width="1.4"/>
+  <text x="46" y="122" fill="#be123c" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700">01  STATIC TAUTOLOGY SCAN</text>
+  <line x1="46" y1="134" x2="312" y2="134" stroke="#d1ccc0" stroke-width="1"/>
+  <text x="46" y="158" fill="#6b7280" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5">def test_fetch_returns_mock():</text>
+  <text x="46" y="176" fill="#6b7280" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5">  c = Mock()</text>
+  <text x="46" y="194" fill="#6b7280" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5">  c.fetch.return_value = 42</text>
+  <rect x="44" y="205" width="268" height="22" rx="5" fill="#fee2e2"/>
+  <text x="50" y="220" fill="#b91c1c" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5">! assert c.fetch() == 42</text>
+  <rect x="44" y="238" width="268" height="76" rx="8" fill="#f3f1eb" stroke="#d1ccc0" stroke-width="1"/>
+  <text x="56" y="258" fill="#b45309" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="700">mock_return_value</text>
+  <text x="56" y="276" fill="#374151" font-family="'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">Zero Python execution. Walks</text>
+  <text x="56" y="294" fill="#374151" font-family="'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">conftest.py &amp; yield chains.</text>
+
+  <path d="M333 212 H343 M339 208 L343 212 L339 216" stroke="#be123c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+
+  <rect x="346" y="96" width="272" height="232" rx="14" fill="#ffffff" stroke="#d1ccc0" stroke-width="1.4"/>
+  <text x="364" y="122" fill="#0284c7" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700">02  4-FAMILY MUTATION PANEL</text>
+  <line x1="364" y1="134" x2="600" y2="134" stroke="#d1ccc0" stroke-width="1"/>
+  <rect x="364" y="148" width="236" height="36" rx="8" fill="#f3f1eb" stroke="#d1ccc0" stroke-width="1"/>
+  <text x="376" y="164" fill="#111827" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="700">return_none</text>
+  <text x="376" y="178" fill="#6b7280" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5">return x + 1 -&gt; return None</text>
+  <rect x="364" y="191" width="236" height="36" rx="8" fill="#f3f1eb" stroke="#d1ccc0" stroke-width="1"/>
+  <text x="376" y="207" fill="#111827" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="700">compare_invert</text>
+  <text x="376" y="221" fill="#6b7280" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5">age &gt;= 18 -&gt; age &lt; 18</text>
+  <rect x="364" y="234" width="236" height="36" rx="8" fill="#f3f1eb" stroke="#d1ccc0" stroke-width="1"/>
+  <text x="376" y="250" fill="#111827" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="700">bool_negate &amp; constant_shift</text>
+  <text x="376" y="264" fill="#6b7280" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5">True -&gt; False  |  18 -&gt; 19 / 17</text>
+  <text x="364" y="294" fill="#374151" font-family="'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">Batched JUnit scratch copies</text>
+  <text x="364" y="311" fill="#374151" font-family="'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">PGID-killed at --timeout / SIGTERM</text>
+
+  <path d="M621 212 H631 M627 208 L631 212 L627 216" stroke="#be123c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+
+  <rect x="634" y="96" width="298" height="232" rx="14" fill="#ffffff" stroke="#d1ccc0" stroke-width="1.4"/>
+  <text x="652" y="122" fill="#be123c" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700">03  PER-TEST VERDICTS</text>
+  <line x1="652" y1="134" x2="914" y2="134" stroke="#d1ccc0" stroke-width="1"/>
+
+  <rect x="652" y="148" width="262" height="44" rx="9" fill="#dcfce7" stroke="#047857" stroke-width="1.2"/>
+  <text x="664" y="166" fill="#111827" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700">test_calc.py</text>
+  <text x="902" y="166" text-anchor="end" fill="#047857" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="750">CAN_FAIL (9/9)</text>
+  <text x="664" y="183" fill="#6b7280" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10">every mutant turned red</text>
+
+  <rect x="652" y="202" width="262" height="44" rx="9" fill="#fee2e2" stroke="#b91c1c" stroke-width="1.2"/>
+  <text x="664" y="220" fill="#111827" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700">test_greeter.py</text>
+  <text x="902" y="220" text-anchor="end" fill="#b91c1c" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="750">DECORATIVE</text>
+  <text x="664" y="237" fill="#6b7280" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10">walked: return_none greeter.py:2</text>
+
+  <rect x="652" y="256" width="262" height="56" rx="9" fill="#ffe4e6" stroke="#be123c" stroke-width="1.2"/>
+  <text x="664" y="278" fill="#be123c" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="750">--check -&gt; EXIT 1</text>
+  <text x="664" y="298" fill="#374151" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10">schema: ostensible-report/3</text>
+
+  <rect x="28" y="342" width="904" height="32" rx="9" fill="#f3f1eb" stroke="#d1ccc0" stroke-width="1"/>
+  <text x="46" y="362" fill="#6b7280" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11">Zero-dep Rust  |  PR --changed &amp; --budget  |  Browser WASM Lab  |  GitHub Action</text>
+</svg>
