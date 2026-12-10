@@ -16,19 +16,206 @@
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Mutex;
+#[cfg(unix)]
+use std::sync::Once;
 use std::time::{Duration, Instant};
 
 use crate::model::{
     aggregate_outcomes, Analysis, FileVerdict, FunctionVerdict, Mutant, MutantOutcome,
 };
 use crate::mutations::generate_mutants;
+use crate::pyast::{Stmt, StmtKind};
+use crate::pyparse::parse_module;
 use crate::pyscan::scan_file;
 use crate::pyselect::{has_unselected_test_shapes, selectable_test_items};
 use crate::settings::{
     file_matches, folder_source, load_collection_settings_with_source, CollectionSettings,
 };
+
+/// Options governing scoping, parallelism, wall-clock budget, and extra pytest flags.
+#[derive(Debug, Clone, Default)]
+pub struct AnalysisOptions {
+    pub jobs: usize,
+    pub budget_seconds: Option<f64>,
+    pub changed_base: Option<String>,
+    pub test_files: Vec<PathBuf>,
+    pub pytest_args: Vec<String>,
+}
+
+const MAX_TRACKED_PGIDS: usize = 256;
+static ACTIVE_PGIDS: [AtomicI32; MAX_TRACKED_PGIDS] =
+    [const { AtomicI32::new(0) }; MAX_TRACKED_PGIDS];
+static INTERRUPTED_SIGNAL: AtomicI32 = AtomicI32::new(0);
+static ACTIVE_SCRATCH_DIRS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+#[cfg(unix)]
+static SIGNAL_INIT: Once = Once::new();
+
+#[cfg(unix)]
+mod sys_signals {
+    pub const SIGINT: i32 = 2;
+    pub const SIGKILL: i32 = 9;
+    pub const SIGTERM: i32 = 15;
+
+    extern "C" {
+        pub fn kill(pid: i32, sig: i32) -> i32;
+        pub fn signal(sig: i32, handler: extern "C" fn(i32)) -> usize;
+    }
+}
+
+#[cfg(unix)]
+extern "C" fn handle_termination_signal(sig: i32) {
+    let _ = INTERRUPTED_SIGNAL.compare_exchange(0, sig, Ordering::SeqCst, Ordering::SeqCst);
+    for slot in &ACTIVE_PGIDS {
+        let pgid = slot.load(Ordering::SeqCst);
+        if pgid > 0 {
+            // SAFETY: kill(-pgid, SIGKILL) is async-signal-safe per POSIX.
+            unsafe {
+                sys_signals::kill(-pgid, sys_signals::SIGKILL);
+            }
+        }
+    }
+}
+
+/// Install zero-dependency `SIGINT` and `SIGTERM` process-group teardown handlers on Unix.
+pub fn install_signal_handlers() {
+    #[cfg(unix)]
+    SIGNAL_INIT.call_once(|| {
+        // SAFETY: handle_termination_signal is an extern "C" async-signal-safe handler.
+        unsafe {
+            sys_signals::signal(sys_signals::SIGINT, handle_termination_signal);
+            sys_signals::signal(sys_signals::SIGTERM, handle_termination_signal);
+        }
+    });
+}
+
+/// Return the signal number that interrupted the active run, if any.
+pub fn interrupted_signal() -> Option<i32> {
+    let sig = INTERRUPTED_SIGNAL.load(Ordering::SeqCst);
+    if sig == 0 {
+        None
+    } else {
+        Some(sig)
+    }
+}
+
+fn kill_pgid(pgid: i32) {
+    #[cfg(unix)]
+    if pgid > 0 {
+        // SAFETY: sending SIGKILL to a process group owned by our spawned child.
+        unsafe {
+            sys_signals::kill(-pgid, sys_signals::SIGKILL);
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = pgid;
+}
+
+fn register_pgid(pgid: i32) -> Option<usize> {
+    if pgid <= 0 {
+        return None;
+    }
+    for (idx, slot) in ACTIVE_PGIDS.iter().enumerate() {
+        if slot
+            .compare_exchange(0, pgid, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+        {
+            return Some(idx);
+        }
+    }
+    None
+}
+
+fn unregister_pgid(slot: Option<usize>, pgid: i32) {
+    if let Some(idx) = slot {
+        let _ = ACTIVE_PGIDS[idx].compare_exchange(pgid, 0, Ordering::SeqCst, Ordering::SeqCst);
+    }
+}
+
+/// Kill any still-registered child process groups and remove any active scratch directories.
+pub fn cleanup_active_resources() {
+    for slot in &ACTIVE_PGIDS {
+        let pgid = slot.swap(0, Ordering::SeqCst);
+        if pgid > 0 {
+            kill_pgid(pgid);
+        }
+    }
+    if let Ok(mut dirs) = ACTIVE_SCRATCH_DIRS.lock() {
+        let paths: Vec<PathBuf> = dirs.drain(..).collect();
+        drop(dirs);
+        for dir in paths {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+}
+
+struct ScratchGuard {
+    path: PathBuf,
+}
+
+impl ScratchGuard {
+    fn register(path: PathBuf) -> Self {
+        if let Ok(mut dirs) = ACTIVE_SCRATCH_DIRS.lock() {
+            dirs.push(path.clone());
+        }
+        Self { path }
+    }
+}
+
+impl Drop for ScratchGuard {
+    fn drop(&mut self) {
+        if let Ok(mut dirs) = ACTIVE_SCRATCH_DIRS.lock() {
+            dirs.retain(|existing| existing != &self.path);
+        }
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
+struct ChildGuard {
+    child: std::process::Child,
+    pgid: i32,
+    slot: Option<usize>,
+    exited: bool,
+}
+
+impl ChildGuard {
+    fn new(child: std::process::Child) -> Self {
+        let pgid = i32::try_from(child.id()).unwrap_or(0);
+        let slot = register_pgid(pgid);
+        let guard = Self {
+            child,
+            pgid,
+            slot,
+            exited: false,
+        };
+        if interrupted_signal().is_some() {
+            kill_pgid(guard.pgid);
+        }
+        guard
+    }
+
+    fn terminate(&mut self) {
+        if !self.exited {
+            kill_pgid(self.pgid);
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+            self.exited = true;
+            unregister_pgid(self.slot, self.pgid);
+        }
+    }
+}
+
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        if !self.exited {
+            kill_pgid(self.pgid);
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+        unregister_pgid(self.slot, self.pgid);
+    }
+}
 
 /// A refusal of the machinery. Where the Python raises, the port
 /// refuses in its own wording, the standing port discipline.
@@ -233,37 +420,35 @@ fn paired_sources(test_file: &Path, sources: &[PathBuf]) -> Vec<PathBuf> {
 
 static COPY_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-fn copy_project(project: &Path, governing_file: Option<&Path>) -> Result<(PathBuf, PathBuf)> {
+fn copy_project(project: &Path, governing_file: Option<&Path>) -> Result<(ScratchGuard, PathBuf)> {
     let serial = COPY_COUNTER.fetch_add(1, Ordering::SeqCst);
     let scratch = std::env::temp_dir().join(format!("ostensible-{}-{serial}", std::process::id()));
+    let guard = ScratchGuard::register(scratch.clone());
     let target = scratch.join("project");
-    let outcome = (|| -> Result<()> {
-        copy_tree(project, &target, project, &target)?;
-        if let Some(governing) = governing_file {
-            let name = governing
-                .file_name()
-                .map(|name| name.to_os_string())
-                .unwrap_or_default();
-            std::fs::copy(governing, scratch.join(name))
-                .map_err(|_| RunnerError::new("the governing source could not be copied"))?;
-        }
-        Ok(())
-    })();
-    match outcome {
-        Ok(()) => Ok((scratch, target)),
-        Err(error) => {
-            let _ = std::fs::remove_dir_all(&scratch);
-            Err(error)
-        }
+    copy_tree(project, &target, project, &target)?;
+    if let Some(governing) = governing_file {
+        let name = governing
+            .file_name()
+            .map(|name| name.to_os_string())
+            .unwrap_or_default();
+        std::fs::copy(governing, scratch.join(name))
+            .map_err(|_| RunnerError::new("the governing source could not be copied"))?;
     }
+    Ok((guard, target))
 }
 
 fn copy_tree(root_from: &Path, root_to: &Path, from: &Path, to: &Path) -> Result<()> {
+    if interrupted_signal().is_some() {
+        return Err(RunnerError::new("interrupted by signal"));
+    }
     std::fs::create_dir_all(to)
         .map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
     let entries = std::fs::read_dir(from)
         .map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
     for entry in entries {
+        if interrupted_signal().is_some() {
+            return Err(RunnerError::new("interrupted by signal"));
+        }
         let entry = entry.map_err(|_| RunnerError::new("the scratch copy could not be made"))?;
         let name = entry.file_name().to_string_lossy().into_owned();
         if name == "__pycache__" || name == ".git" || name == ".pytest_cache" {
@@ -298,6 +483,7 @@ fn copy_tree(root_from: &Path, root_to: &Path, from: &Path, to: &Path) -> Result
 /// components and settling the double dot components against
 /// the components before them, with no reading of the
 /// filesystem.
+#[cfg(unix)]
 fn settle_lexical(path: &Path) -> PathBuf {
     let mut settled = PathBuf::new();
     for part in path.components() {
@@ -454,12 +640,71 @@ enum RunOutcome {
     Empty,
 }
 
+fn spawn_pytest_process(
+    interpreter: &Path,
+    project_copy: &Path,
+    pytest_args: &[String],
+    extra: &[&str],
+) -> Result<ChildGuard> {
+    let mut cmd = Command::new(interpreter);
+    cmd.args(["-m", "pytest", "-q", "-p", "no:cacheprovider"])
+        .args(pytest_args)
+        .args(extra)
+        .current_dir(project_copy)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    let child = cmd
+        .spawn()
+        .map_err(|_| RunnerError::new("the pytest run could not be started"))?;
+    Ok(ChildGuard::new(child))
+}
+
+enum WaitStatus {
+    Exited(std::process::ExitStatus),
+    TimedOut,
+}
+
+fn wait_child_bounded(guard: &mut ChildGuard, timeout: Duration) -> Result<WaitStatus> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if interrupted_signal().is_some() {
+            guard.terminate();
+            return Err(RunnerError::new("interrupted by signal"));
+        }
+        match guard.child.try_wait() {
+            Ok(Some(status)) => {
+                guard.exited = true;
+                unregister_pgid(guard.slot, guard.pgid);
+                return Ok(WaitStatus::Exited(status));
+            }
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    guard.terminate();
+                    return Ok(WaitStatus::TimedOut);
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err(_) => {
+                guard.terminate();
+                return Err(RunnerError::new("the pytest run could not be read"));
+            }
+        }
+    }
+}
+
 fn run_pytest(
     interpreter: &Path,
     project_copy: &Path,
     relative_test: &Path,
     timeout: Duration,
     item_name: Option<&str>,
+    pytest_args: &[String],
 ) -> Result<RunOutcome> {
     let mut target = relative_posix(relative_test, Path::new(""));
     if target.is_empty() {
@@ -468,35 +713,14 @@ fn run_pytest(
     if let Some(item) = item_name {
         target = format!("{target}::{item}");
     }
-    let mut child = Command::new(interpreter)
-        .args(["-m", "pytest", "-q", "-p", "no:cacheprovider", &target])
-        .current_dir(project_copy)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| RunnerError::new("the pytest run could not be started"))?;
-    let deadline = Instant::now() + timeout;
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                return Ok(match status.code() {
-                    Some(0) => RunOutcome::Passed,
-                    Some(5) => RunOutcome::Empty,
-                    _ => RunOutcome::Failed,
-                });
-            }
-            Ok(None) => {
-                if Instant::now() >= deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Ok(RunOutcome::Timeout);
-                }
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            Err(_) => {
-                return Err(RunnerError::new("the pytest run could not be read"));
-            }
-        }
+    let mut guard = spawn_pytest_process(interpreter, project_copy, pytest_args, &[&target])?;
+    match wait_child_bounded(&mut guard, timeout)? {
+        WaitStatus::Exited(status) => Ok(match status.code() {
+            Some(0) => RunOutcome::Passed,
+            Some(5) => RunOutcome::Empty,
+            _ => RunOutcome::Failed,
+        }),
+        WaitStatus::TimedOut => Ok(RunOutcome::Timeout),
     }
 }
 
@@ -564,6 +788,9 @@ where
     std::thread::scope(|scope| {
         for _ in 0..workers {
             scope.spawn(|| loop {
+                if interrupted_signal().is_some() {
+                    break;
+                }
                 let index = ticket.fetch_add(1, Ordering::SeqCst);
                 if index >= count {
                     break;
@@ -577,7 +804,8 @@ where
         .into_inner()
         .expect("the unit slots stand")
         .into_iter()
-        .map(|slot| slot.expect("every unit ran"))
+        .enumerate()
+        .map(|(idx, slot)| slot.unwrap_or_else(|| work(idx)))
         .collect()
 }
 
@@ -690,12 +918,11 @@ fn item_outcome(cases: &[(String, String, bool)], module: &str, item: &str) -> R
     }
 }
 
-/// The batched run of PORT29-1 and PORT29-2. One pytest run
-/// over the whole test file in its scratch copy, the JUnit
-/// report written beside the copy, and one outcome per item
-/// read from the report. The deadline stands at the timeout
-/// multiplied by the number of items the run carries, and a
-/// run that meets it reads timed out against every item.
+/// The batched run of PORT29-1 and PORT29-2 as amended by PORT31-1.
+/// One pytest run over the whole test file in its scratch copy,
+/// the JUnit report written beside the copy, and one outcome per item
+/// read from the report. The deadline stands strictly at the single
+/// per-file timeout, and a run that meets it reads timed out against every item.
 fn run_batched(
     interpreter: &Path,
     project_copy: &Path,
@@ -703,44 +930,22 @@ fn run_batched(
     relative_test: &Path,
     timeout: Duration,
     items: &[String],
+    pytest_args: &[String],
 ) -> Result<Vec<RunOutcome>> {
     let mut target = relative_posix(relative_test, Path::new(""));
     if target.is_empty() {
         target = relative_test.to_string_lossy().into_owned();
     }
     let report_arg = format!("--junitxml={}", report_file.to_string_lossy());
-    let mut child = Command::new(interpreter)
-        .args([
-            "-m",
-            "pytest",
-            "-q",
-            "-p",
-            "no:cacheprovider",
-            &report_arg,
-            &target,
-        ])
-        .current_dir(project_copy)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| RunnerError::new("the pytest run could not be started"))?;
-    let scaled = timeout
-        .checked_mul(items.len().max(1) as u32)
-        .unwrap_or(timeout);
-    let deadline = Instant::now() + scaled;
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => break,
-            Ok(None) => {
-                if Instant::now() >= deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Ok(vec![RunOutcome::Timeout; items.len()]);
-                }
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            Err(_) => return Err(RunnerError::new("the pytest run could not be read")),
-        }
+    let mut guard = spawn_pytest_process(
+        interpreter,
+        project_copy,
+        pytest_args,
+        &[&report_arg, &target],
+    )?;
+    match wait_child_bounded(&mut guard, timeout)? {
+        WaitStatus::Exited(_) => {}
+        WaitStatus::TimedOut => return Ok(vec![RunOutcome::Timeout; items.len()]),
     }
     let report = match std::fs::read_to_string(report_file) {
         Ok(text) => text,
@@ -760,19 +965,216 @@ fn run_batched(
         .collect())
 }
 
-/// One mutant a unit of the analysis runs, standing with the
-/// source it rewrites and the spelling its outcomes carry.
-struct MutantJob {
-    relative_source: PathBuf,
-    source_path: String,
-    mutant: Mutant,
+/// Collect relative source module candidates statically imported by `source_text`.
+fn collect_stmt_imports(stmts: &[Stmt], out: &mut Vec<(u32, Option<String>, Vec<String>)>) {
+    for stmt in stmts {
+        match &stmt.kind {
+            StmtKind::Import { names } => {
+                out.push((
+                    0,
+                    None,
+                    names.iter().map(|alias| alias.name.clone()).collect(),
+                ));
+            }
+            StmtKind::ImportFrom {
+                module,
+                names,
+                level,
+            } => {
+                out.push((
+                    *level,
+                    module.clone(),
+                    names.iter().map(|alias| alias.name.clone()).collect(),
+                ));
+            }
+            StmtKind::FuncDef { body, .. }
+            | StmtKind::ClassDef { body, .. }
+            | StmtKind::With { body, .. } => collect_stmt_imports(body, out),
+            StmtKind::For { body, orelse, .. }
+            | StmtKind::While { body, orelse, .. }
+            | StmtKind::If { body, orelse, .. } => {
+                collect_stmt_imports(body, out);
+                collect_stmt_imports(orelse, out);
+            }
+            StmtKind::Try {
+                body,
+                handlers,
+                orelse,
+                finalbody,
+                ..
+            } => {
+                collect_stmt_imports(body, out);
+                for handler in handlers {
+                    collect_stmt_imports(&handler.body, out);
+                }
+                collect_stmt_imports(orelse, out);
+                collect_stmt_imports(finalbody, out);
+            }
+            StmtKind::Match { cases, .. } => {
+                for case in cases {
+                    collect_stmt_imports(&case.body, out);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
-/// The mutants of one test file over its paired sources, in
-/// the standing order of the sources and of the generation.
-fn file_mutants(test_file: &Path, sources: &[PathBuf], project: &Path) -> Result<Vec<MutantJob>> {
+fn candidate_import_modules(
+    project: &Path,
+    test_file: &Path,
+    source_text: &str,
+    conftest_sources: &[String],
+) -> Vec<String> {
+    let mut raw_imports = Vec::new();
+    if let Ok(module) = parse_module(source_text) {
+        collect_stmt_imports(&module.body, &mut raw_imports);
+    }
+    for supply in conftest_sources {
+        if let Ok(module) = parse_module(supply) {
+            collect_stmt_imports(&module.body, &mut raw_imports);
+        }
+    }
+    let test_pkg_parts: Vec<String> = test_file
+        .parent()
+        .and_then(|p| p.strip_prefix(project).ok())
+        .map(|rel| {
+            rel.components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let mut candidates = Vec::new();
+    for (level, module, names) in raw_imports {
+        if level == 0 {
+            if let Some(mod_name) = module {
+                candidates.push(mod_name.clone());
+                for alias in names {
+                    if alias != "*" {
+                        candidates.push(format!("{mod_name}.{alias}"));
+                    }
+                }
+            } else {
+                for alias in names {
+                    candidates.push(alias);
+                }
+            }
+        } else {
+            let climb = (level as usize).saturating_sub(1);
+            let keep = test_pkg_parts.len().saturating_sub(climb);
+            let prefix = test_pkg_parts[..keep].join(".");
+            match (prefix.is_empty(), module) {
+                (true, Some(m)) => {
+                    candidates.push(m.clone());
+                    for alias in names {
+                        if alias != "*" {
+                            candidates.push(format!("{m}.{alias}"));
+                        }
+                    }
+                }
+                (false, Some(m)) => {
+                    let full = format!("{prefix}.{m}");
+                    candidates.push(full.clone());
+                    for alias in names {
+                        if alias != "*" {
+                            candidates.push(format!("{full}.{alias}"));
+                        }
+                    }
+                }
+                (true, None) => {
+                    for alias in names {
+                        if alias != "*" {
+                            candidates.push(alias);
+                        }
+                    }
+                }
+                (false, None) => {
+                    for alias in names {
+                        if alias != "*" {
+                            candidates.push(format!("{prefix}.{alias}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    candidates
+}
+
+fn source_module_names(project: &Path, source_file: &Path) -> Vec<String> {
+    let rel = relative_posix(source_file, project);
+    let no_ext = rel.strip_suffix(".py").unwrap_or(&rel);
+    let mut names = vec![no_ext.replace('/', ".")];
+    if let Some(pkg) = no_ext.strip_suffix("/__init__") {
+        names.push(pkg.replace('/', "."));
+    }
+    names
+}
+
+fn imported_sources(
+    project: &Path,
+    test_file: &Path,
+    source_text: &str,
+    conftest_sources: &[String],
+    sources: &[PathBuf],
+) -> Vec<PathBuf> {
+    let imported = candidate_import_modules(project, test_file, source_text, conftest_sources);
+    let matched: Vec<PathBuf> = sources
+        .iter()
+        .filter(|source_file| {
+            let mod_names = source_module_names(project, source_file);
+            imported.iter().any(|cand| {
+                mod_names.iter().any(|m| {
+                    m == cand
+                        || m.ends_with(&format!(".{cand}"))
+                        || cand.starts_with(&format!("{m}."))
+                })
+            })
+        })
+        .cloned()
+        .collect();
+    if !matched.is_empty() {
+        return matched;
+    }
+    // Fall back to stem-matched source file only (never unrelated modules in scoped mode).
+    let stem = test_file
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let wanted = if let Some(rest) = stem.strip_prefix("test_") {
+        rest.to_string()
+    } else if let Some(rest) = stem.strip_suffix("_test.py") {
+        format!("{rest}.py")
+    } else {
+        return Vec::new();
+    };
+    sources
+        .iter()
+        .filter(|path| {
+            path.file_name()
+                .map(|name| name.to_string_lossy() == wanted)
+                .unwrap_or(false)
+        })
+        .cloned()
+        .collect()
+}
+
+/// The mutants of one test file over its paired (or statically imported) sources.
+fn file_mutants(
+    test_file: &Path,
+    sources: &[PathBuf],
+    project: &Path,
+    scoped_imports: Option<(&str, &[String])>,
+) -> Result<Vec<MutantJob>> {
+    let selected_sources = match scoped_imports {
+        Some((source_text, chain)) => {
+            imported_sources(project, test_file, source_text, chain, sources)
+        }
+        None => paired_sources(test_file, sources),
+    };
     let mut jobs = Vec::new();
-    for source_file in paired_sources(test_file, sources) {
+    for source_file in selected_sources {
         let relative_source = source_file.strip_prefix(project).unwrap_or(&source_file);
         let Ok(text) = read_text(&source_file) else {
             continue;
@@ -807,20 +1209,52 @@ enum MutantRun {
     Whole(RunOutcome),
 }
 
+struct MutantJob {
+    relative_source: PathBuf,
+    source_path: String,
+    mutant: Mutant,
+}
+
 /// The standing facts every unit of an analysis runs under,
 /// the project and its governing file, the timeout, the
-/// interpreter, and the progress the units report into.
+/// interpreter, budget deadline, extra pytest args, and progress.
 struct UnitContext<'a> {
     project: &'a Path,
     governing_file: Option<&'a Path>,
     timeout: Duration,
     interpreter: &'a Path,
     progress: &'a Progress,
+    budget_deadline: Option<Instant>,
+    budget_exhausted: &'a AtomicBool,
+    pytest_args: &'a [String],
+}
+
+impl<'a> UnitContext<'a> {
+    fn budget_expired(&self) -> bool {
+        if let Some(deadline) = self.budget_deadline {
+            if Instant::now() >= deadline {
+                self.budget_exhausted.store(true, Ordering::SeqCst);
+                return true;
+            }
+        }
+        false
+    }
 }
 
 fn baseline_unit(context: &UnitContext, test_file: &Path, items: &[String]) -> Result<Baseline> {
+    if interrupted_signal().is_some() {
+        return Err(RunnerError::new("interrupted by signal"));
+    }
+    if context.budget_expired() {
+        context.progress.baseline_done();
+        return Ok(if items.is_empty() {
+            Baseline::Whole(RunOutcome::Timeout)
+        } else {
+            Baseline::Items(vec![RunOutcome::Timeout; items.len()])
+        });
+    }
     let relative_test = test_file.strip_prefix(context.project).unwrap_or(test_file);
-    let (scratch, copy) = copy_project(context.project, context.governing_file)?;
+    let (_guard, copy) = copy_project(context.project, context.governing_file)?;
     let outcome = if items.is_empty() {
         run_pytest(
             context.interpreter,
@@ -828,10 +1262,11 @@ fn baseline_unit(context: &UnitContext, test_file: &Path, items: &[String]) -> R
             relative_test,
             context.timeout,
             None,
+            context.pytest_args,
         )
         .map(Baseline::Whole)
     } else {
-        let report = scratch.join("outcomes.xml");
+        let report = _guard.path.join("outcomes.xml");
         run_batched(
             context.interpreter,
             &copy,
@@ -839,10 +1274,10 @@ fn baseline_unit(context: &UnitContext, test_file: &Path, items: &[String]) -> R
             relative_test,
             context.timeout,
             items,
+            context.pytest_args,
         )
         .map(Baseline::Items)
     };
-    let _ = std::fs::remove_dir_all(&scratch);
     context.progress.baseline_done();
     outcome
 }
@@ -853,8 +1288,19 @@ fn mutant_unit(
     items: &[String],
     job: &MutantJob,
 ) -> Result<MutantRun> {
+    if interrupted_signal().is_some() {
+        return Err(RunnerError::new("interrupted by signal"));
+    }
+    if context.budget_expired() {
+        context.progress.mutant_done();
+        return Ok(if items.is_empty() {
+            MutantRun::Whole(RunOutcome::Timeout)
+        } else {
+            MutantRun::Items(vec![RunOutcome::Timeout; items.len()])
+        });
+    }
     let relative_test = test_file.strip_prefix(context.project).unwrap_or(test_file);
-    let (scratch, copy) = copy_project(context.project, context.governing_file)?;
+    let (_guard, copy) = copy_project(context.project, context.governing_file)?;
     let outcome = (|| -> Result<MutantRun> {
         write_mutant(&copy.join(&job.relative_source), &job.mutant.source)?;
         if items.is_empty() {
@@ -864,10 +1310,11 @@ fn mutant_unit(
                 relative_test,
                 context.timeout,
                 None,
+                context.pytest_args,
             )
             .map(MutantRun::Whole)
         } else {
-            let report = scratch.join("outcomes.xml");
+            let report = _guard.path.join("outcomes.xml");
             run_batched(
                 context.interpreter,
                 &copy,
@@ -875,11 +1322,11 @@ fn mutant_unit(
                 relative_test,
                 context.timeout,
                 items,
+                context.pytest_args,
             )
             .map(MutantRun::Items)
         }
     })();
-    let _ = std::fs::remove_dir_all(&scratch);
     context.progress.mutant_done();
     outcome
 }
@@ -921,6 +1368,115 @@ fn relative_ancestor_label(project: &Path, ancestor: &Path) -> String {
     "..".to_string()
 }
 
+fn resolve_changed_tests(project: &Path, base: &str) -> Result<Vec<PathBuf>> {
+    let top_out = Command::new("git")
+        .args(["-C"])
+        .arg(project)
+        .args(["rev-parse", "--show-toplevel"])
+        .output()
+        .map_err(|_| RunnerError::new("git could not be executed for --changed"))?;
+    if !top_out.status.success() {
+        return Err(RunnerError::new(
+            "the project is not inside a git repository",
+        ));
+    }
+    let repo_root_raw = String::from_utf8_lossy(&top_out.stdout).trim().to_string();
+    let repo_root =
+        std::fs::canonicalize(&repo_root_raw).unwrap_or_else(|_| PathBuf::from(repo_root_raw));
+    let commit_spec = format!("{base}^{{commit}}");
+    let verify = Command::new("git")
+        .args(["-C"])
+        .arg(&repo_root)
+        .args(["rev-parse", "--verify", &commit_spec])
+        .output()
+        .map_err(|_| RunnerError::new("git could not verify --changed base"))?;
+    if !verify.status.success() {
+        return Err(RunnerError::new(&format!("invalid git base ref - {base}")));
+    }
+    let merge_base_out = Command::new("git")
+        .args(["-C"])
+        .arg(&repo_root)
+        .args(["merge-base", base, "HEAD"])
+        .output()
+        .ok();
+    let compare_ref = match merge_base_out {
+        Some(out) if out.status.success() => {
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        }
+        _ => base.to_string(),
+    };
+    let diff_out = Command::new("git")
+        .args(["-C"])
+        .arg(&repo_root)
+        .args([
+            "diff",
+            "--name-only",
+            "-z",
+            "--diff-filter=ACMR",
+            &compare_ref,
+        ])
+        .output()
+        .map_err(|_| RunnerError::new("git diff failed for --changed"))?;
+    if !diff_out.status.success() {
+        return Err(RunnerError::new(&format!(
+            "git diff failed against - {base}"
+        )));
+    }
+    let untracked_out = Command::new("git")
+        .args(["-C"])
+        .arg(&repo_root)
+        .args(["ls-files", "--others", "--exclude-standard", "-z"])
+        .output()
+        .map_err(|_| RunnerError::new("git ls-files failed for --changed"))?;
+    let mut paths = Vec::new();
+    for buf in [&diff_out.stdout, &untracked_out.stdout] {
+        for slice in buf.split(|&b| b == 0) {
+            if slice.is_empty() {
+                continue;
+            }
+            if let Ok(rel) = std::str::from_utf8(slice) {
+                let abs = repo_root.join(rel);
+                if let Ok(canon) = std::fs::canonicalize(&abs) {
+                    if canon.starts_with(project) && !paths.contains(&canon) {
+                        paths.push(canon);
+                    }
+                }
+            }
+        }
+    }
+    Ok(paths)
+}
+
+fn resolve_explicit_files(project: &Path, files: &[PathBuf]) -> Result<Vec<PathBuf>> {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| project.to_path_buf());
+    let mut resolved = Vec::new();
+    for file in files {
+        let candidate = if file.is_absolute() {
+            file.clone()
+        } else if project.join(file).is_file() {
+            project.join(file)
+        } else {
+            cwd.join(file)
+        };
+        let canon = std::fs::canonicalize(&candidate).map_err(|_| {
+            RunnerError::new(&format!(
+                "test file not found in project - {}",
+                file.display()
+            ))
+        })?;
+        if !canon.is_file() || !canon.starts_with(project) {
+            return Err(RunnerError::new(&format!(
+                "test file not found in project - {}",
+                file.display()
+            )));
+        }
+        if !resolved.contains(&canon) {
+            resolved.push(canon);
+        }
+    }
+    Ok(resolved)
+}
+
 /// Analyse one project directory across at most the named
 /// number of worker threads, the surface PORT29-4 states
 /// beside analyse_project, which stands as its one worker
@@ -932,10 +1488,28 @@ pub fn analyse_project_with_jobs(
     interpreter: &Path,
     jobs: usize,
 ) -> Result<Analysis> {
-    let jobs = jobs.max(1);
+    let options = AnalysisOptions {
+        jobs,
+        ..Default::default()
+    };
+    analyse_project_with_options(project, timeout_seconds, interpreter, &options)
+}
+
+/// Analyse one project directory with scoping, budget, concurrency, and pytest passthrough options.
+pub fn analyse_project_with_options(
+    project: &Path,
+    timeout_seconds: f64,
+    interpreter: &Path,
+    options: &AnalysisOptions,
+) -> Result<Analysis> {
+    let jobs = options.jobs.max(1);
     let project = std::fs::canonicalize(project)
         .map_err(|_| RunnerError::new("the project could not be read"))?;
     let timeout = Duration::from_secs_f64(timeout_seconds.max(0.0));
+    let budget_deadline = options
+        .budget_seconds
+        .map(|secs| Instant::now() + Duration::from_secs_f64(secs.max(0.0)));
+    let budget_exhausted = AtomicBool::new(false);
     let (settings, source_file) = load_collection_settings_with_source(&project);
     let mut governing_file: Option<PathBuf> = None;
     let mut settings_source: Option<String> = None;
@@ -952,12 +1526,46 @@ pub fn analyse_project_with_jobs(
             });
         }
     }
-    let (discovered_tests, sources) = discover(&project, &settings)?;
+    let (discovered_tests, mut sources) = discover(&project, &settings)?;
+    let scoped = options.changed_base.is_some() || !options.test_files.is_empty();
+    let selected_tests: Vec<PathBuf> = if scoped {
+        let mut allowed: Vec<PathBuf> = Vec::new();
+        if let Some(base) = &options.changed_base {
+            let changed = resolve_changed_tests(&project, base)?;
+            for test in &discovered_tests {
+                if changed.contains(test) && !allowed.contains(test) {
+                    allowed.push(test.clone());
+                }
+            }
+        }
+        if !options.test_files.is_empty() {
+            let explicit = resolve_explicit_files(&project, &options.test_files)?;
+            for path in explicit {
+                sources.retain(|s| s != &path);
+                if !allowed.contains(&path) {
+                    allowed.push(path);
+                }
+            }
+        }
+        allowed.sort();
+        allowed
+    } else {
+        discovered_tests
+    };
+
+    let scope_files: Vec<String> = if scoped {
+        selected_tests
+            .iter()
+            .map(|p| relative_posix(p, &project))
+            .collect()
+    } else {
+        Vec::new()
+    };
 
     let mut static_findings = Vec::new();
     let mut test_files: Vec<PathBuf> = Vec::new();
-    let mut prepared: Vec<(String, Vec<String>)> = Vec::new();
-    for test_file in &discovered_tests {
+    let mut prepared: Vec<(String, Vec<String>, Vec<String>)> = Vec::new();
+    for test_file in &selected_tests {
         let Ok(source_text) = read_text(test_file) else {
             continue;
         };
@@ -971,7 +1579,7 @@ pub fn analyse_project_with_jobs(
         };
         static_findings.extend(findings);
         test_files.push(test_file.clone());
-        prepared.push((source_text, items));
+        prepared.push((source_text, items, chain));
     }
 
     let progress = Progress::new(test_files.len());
@@ -981,6 +1589,9 @@ pub fn analyse_project_with_jobs(
         timeout,
         interpreter,
         progress: &progress,
+        budget_deadline,
+        budget_exhausted: &budget_exhausted,
+        pytest_args: &options.pytest_args,
     };
     let baselines = run_units(jobs, test_files.len(), |index| {
         baseline_unit(&context, &test_files[index], &prepared[index].1)
@@ -1001,7 +1612,12 @@ pub fn analyse_project_with_jobs(
             Baseline::Whole(outcome) => *outcome == RunOutcome::Passed,
         };
         let jobs_for_file = if runs {
-            file_mutants(&test_files[index], &sources, &project)?
+            let scoped_imports = if scoped {
+                Some((prepared[index].0.as_str(), prepared[index].2.as_slice()))
+            } else {
+                None
+            };
+            file_mutants(&test_files[index], &sources, &project, scoped_imports)?
         } else {
             Vec::new()
         };
@@ -1038,14 +1654,15 @@ pub fn analyse_project_with_jobs(
     let mut verdicts: Vec<FileVerdict> = Vec::new();
     for (index, test_file) in test_files.iter().enumerate() {
         let relative_test = test_file.strip_prefix(&project).unwrap_or(test_file);
-        let (source_text, items) = &prepared[index];
+        let (source_text, items, _) = &prepared[index];
         let baseline = std::mem::replace(&mut baselines[index], Baseline::Whole(RunOutcome::Empty));
         match baseline {
             Baseline::Whole(whole) => {
-                let (baseline_ok, no_tests) = match whole {
-                    RunOutcome::Empty => (false, true),
-                    RunOutcome::Passed => (true, false),
-                    _ => (false, false),
+                let (baseline_ok, baseline_timed_out, no_tests) = match whole {
+                    RunOutcome::Empty => (false, false, true),
+                    RunOutcome::Passed => (true, false, false),
+                    RunOutcome::Timeout => (false, true, false),
+                    RunOutcome::Failed => (false, false, false),
                 };
                 let mut outcomes: Vec<MutantOutcome> = Vec::new();
                 if whole == RunOutcome::Passed {
@@ -1071,6 +1688,7 @@ pub fn analyse_project_with_jobs(
                     whole_file: true,
                     no_tests,
                     partial_selection: false,
+                    baseline_timed_out,
                 });
             }
             Baseline::Items(base_outcomes) => {
@@ -1116,6 +1734,7 @@ pub fn analyse_project_with_jobs(
                     whole_file: false,
                     no_tests: false,
                     partial_selection,
+                    baseline_timed_out: false,
                 });
             }
         }
@@ -1130,5 +1749,9 @@ pub fn analyse_project_with_jobs(
         verdicts,
         collection_settings: settings.non_defaults(),
         settings_source,
+        budget_seconds: options.budget_seconds,
+        budget_exhausted: budget_exhausted.load(Ordering::SeqCst),
+        scope_base: options.changed_base.clone(),
+        scope_files,
     })
 }

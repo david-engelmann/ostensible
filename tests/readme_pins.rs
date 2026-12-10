@@ -59,11 +59,15 @@ fn test_the_cli_reference_names_every_flag() {
         "--help",
         "--json",
         "--timeout",
+        "--budget",
         "--python",
+        "--changed",
+        "--file",
+        "--pytest-arg",
         "--check",
         "--version",
         "-V",
-        // Mechanical consequence of PORT29 and PORT30-4 adding --jobs and --completions.
+        // Mechanical consequence of PORT29, PORT30-4, and PORT31 adding --jobs, --completions, and launch flags.
         "--jobs",
         "--completions",
     ] {

@@ -6,10 +6,13 @@ Ostensible emits two deterministic output representations from the same analysis
 
 Top-level object keys (sorted lexicographically, 2-space indented)
 
+- `budget_exhausted` Optional boolean present when `--budget` is supplied (`true` when the wall-clock cap stopped further unit dispatch).
+- `budget_seconds` Optional positive float present when `--budget` is supplied.
 - `collection_settings` Optional object present only when non-default `python_files`, `python_classes`, or `python_functions` patterns are active.
 - `collection_settings_source` Optional string present when non-default settings apply, set to `"project root"` when governed at `<project>` or the relative parent walk (`".."`, `"../.."`, and so on) when inherited from above `<project>`.
 - `project` String directory name of `<project>`.
 - `schema` Always `"ostensible-report/3"`.
+- `scope` Optional object present when `--changed` or `--file` scoped the run, carrying `files` (list of relative test paths) and optional `base` (git ref).
 - `static_findings` Array of static tautology objects carrying
   - `detail` Human-readable explanation naming the literal or expression.
   - `kind` One of `"mock_return_value"`, `"self_comparison"`, or `"constant_assert"`.

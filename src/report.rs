@@ -112,6 +112,20 @@ pub fn to_text(analysis: &Analysis) -> String {
             lines.push(format!("collection settings source - {}", source));
         }
     }
+    if let Some(base) = &analysis.scope_base {
+        lines.push(format!("scope base - {}", base));
+    }
+    if !analysis.scope_files.is_empty() {
+        lines.push(format!("scope files - {}", analysis.scope_files.join(", ")));
+    }
+    if analysis.budget_exhausted {
+        if let Some(secs) = analysis.budget_seconds {
+            lines.push(format!(
+                "budget - exhausted after {}s, unjudged files marked inconclusive",
+                secs
+            ));
+        }
+    }
     lines.push(String::new());
     lines.push("static findings".to_string());
     if analysis.static_findings.is_empty() {

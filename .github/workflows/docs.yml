@@ -27,13 +27,31 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Add wasm32 target
+        run: rustup target add wasm32-unknown-unknown
+      - name: Install wasm-pack 0.13.1
+        shell: bash
+        run: |
+          curl -fsSL https://github.com/rustwasm/wasm-pack/releases/download/v0.13.1/wasm-pack-v0.13.1-x86_64-unknown-linux-musl.tar.gz -o wasm-pack.tar.gz
+          echo "c539d91ccab2591a7e975bcf82c82e1911b03335c80aa83d67ad25ed2ad06539  wasm-pack.tar.gz" | sha256sum -c -
+          tar -xzf wasm-pack.tar.gz
+          mkdir -p "$HOME/.local/bin"
+          install -m 0755 wasm-pack-v0.13.1-x86_64-unknown-linux-musl/wasm-pack "$HOME/.local/bin/wasm-pack"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - uses: peaceiris/actions-mdbook@v2
         with:
           mdbook-version: "0.4.40"
+      - name: Build WASM playground
+        run: wasm-pack build playground --target web --out-dir target/pkg --no-opt
       - name: Stage handbook sources
         run: sh book/sync-docs.sh
       - name: Build mdBook site
         run: mdbook build book
+      - name: Stage WASM playground into mdBook output
+        run: |
+          mkdir -p book/build/playground
+          cp playground/web/index.html book/build/playground/
+          cp playground/target/pkg/*.js playground/target/pkg/*.wasm book/build/playground/
       - name: Verify local asset, srcset, and page links
         run: |
           python - <<'PY'

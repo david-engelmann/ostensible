@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="ostensible icon">
+  <title>ostensible icon</title>
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#171920"/>
+      <stop offset="100%" stop-color="#0b0c0f"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="44%" r="54%">
+      <stop offset="0%" stop-color="#f43f5e" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#f43f5e" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)" stroke="#2f3545" stroke-width="6"/>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#glow)"/>
+  <circle cx="256" cy="256" r="144" fill="#231017" fill-opacity="0.72" stroke="#f43f5e" stroke-width="18"/>
+  <path d="M188 262 L234 308 L330 202" fill="none" stroke="#34d399" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M352 140 L372 160 M372 140 L352 160" stroke="#fb7185" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="362" cy="150" r="34" fill="none" stroke="#fb7185" stroke-width="10"/>
+</svg>

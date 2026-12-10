@@ -1,0 +1,191 @@
+name: ostensible
+description: Mutate code under test and scan mock tautologies to convict pytest tests that cannot fail.
+branding:
+  icon: check-circle
+  color: red
+
+inputs:
+  project:
+    description: Path to the Python project directory to analyse.
+    required: false
+    default: "."
+  python:
+    description: Optional Python interpreter path (defaults to project .venv, VIRTUAL_ENV, or python3).
+    required: false
+    default: ""
+  timeout:
+    description: Per-invocation timeout in seconds for each pytest baseline or mutant run.
+    required: false
+    default: "30"
+  budget:
+    description: Optional total wall-clock budget in seconds across the run.
+    required: false
+    default: ""
+  changed:
+    description: Optional git base ref (e.g. origin/main) to scope analysis to changed test files and imported sources.
+    required: false
+    default: ""
+  files:
+    description: Optional newline-separated explicit test file paths to judge.
+    required: false
+    default: ""
+  pytest-args:
+    description: Optional newline-separated extra arguments forwarded to every pytest invocation.
+    required: false
+    default: ""
+  jobs:
+    description: Worker thread count for independent baseline and mutant runs.
+    required: false
+    default: "4"
+  check:
+    description: Exit 1 when any static finding or decorative_candidate file verdict is present.
+    required: false
+    default: "true"
+  version:
+    description: Release tag of ostensible to install (or latest).
+    required: false
+    default: "v0.26.0"
+  summary:
+    description: Write a Markdown summary table to GITHUB_STEP_SUMMARY when true.
+    required: false
+    default: "true"
+  json-out:
+    description: Optional file path to write the ostensible-report/3 JSON report.
+    required: false
+    default: ""
+
+outputs:
+  exit-code:
+    description: Exit code returned by ostensible (0 clean, 1 check failed, 2 error).
+    value: ${{ steps.run.outputs.exit_code }}
+  static-findings:
+    description: Count of static tautology findings reported.
+    value: ${{ steps.run.outputs.static_findings }}
+  decorative-candidates:
+    description: Count of decorative_candidate test files reported.
+    value: ${{ steps.run.outputs.decorative_candidates }}
+  budget-exhausted:
+    description: Whether --budget expired before all units finished.
+    value: ${{ steps.run.outputs.budget_exhausted }}
+  json-report:
+    description: Path to the generated ostensible-report/3 JSON report file.
+    value: ${{ steps.run.outputs.json_report }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install ostensible binary
+      shell: bash
+      env:
+        OSTENSIBLE_VERSION: ${{ inputs.version }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -eu
+        REQ_VER="${OSTENSIBLE_VERSION#v}"
+        NEED_INSTALL=1
+        if command -v ostensible >/dev/null 2>&1; then
+          HAVE_VER="$(ostensible --version 2>/dev/null | awk '{print $2}' || true)"
+          if [ "$OSTENSIBLE_VERSION" != "latest" ] && [ "$HAVE_VER" = "$REQ_VER" ]; then
+            NEED_INSTALL=0
+          fi
+        fi
+        if [ "$NEED_INSTALL" -eq 1 ]; then
+          INSTALL_DIR="${RUNNER_TEMP:-/tmp}/ostensible-bin-${OSTENSIBLE_VERSION}"
+          mkdir -p "$INSTALL_DIR"
+          OSTENSIBLE_INSTALL_DIR="$INSTALL_DIR" sh "$ACTION_PATH/install.sh"
+          echo "$INSTALL_DIR" >> "$GITHUB_PATH"
+          export PATH="$INSTALL_DIR:$PATH"
+        fi
+        ostensible --version
+
+    - name: Run ostensible audit
+      id: run
+      shell: bash
+      env:
+        INPUT_PROJECT: ${{ inputs.project }}
+        INPUT_PYTHON: ${{ inputs.python }}
+        INPUT_TIMEOUT: ${{ inputs.timeout }}
+        INPUT_BUDGET: ${{ inputs.budget }}
+        INPUT_CHANGED: ${{ inputs.changed }}
+        INPUT_FILES: ${{ inputs.files }}
+        INPUT_PYTEST_ARGS: ${{ inputs.pytest-args }}
+        INPUT_JOBS: ${{ inputs.jobs }}
+        INPUT_CHECK: ${{ inputs.check }}
+        INPUT_SUMMARY: ${{ inputs.summary }}
+        INPUT_JSON_OUT: ${{ inputs.json-out }}
+      run: |
+        set -eu
+        OUT_JSON="$INPUT_JSON_OUT"
+        if [ -z "$OUT_JSON" ]; then
+          OUT_JSON="${RUNNER_TEMP:-/tmp}/ostensible-report.json"
+        fi
+        mkdir -p "$(dirname "$OUT_JSON")"
+
+        python3 - "$OUT_JSON" <<'PY'
+        import json, os, pathlib, subprocess, sys
+
+        out_json = pathlib.Path(sys.argv[1])
+        cmd = ["ostensible", "--json", "--timeout", os.environ["INPUT_TIMEOUT"], "--jobs", os.environ["INPUT_JOBS"]]
+        if os.environ["INPUT_PYTHON"].strip():
+            cmd.extend(["--python", os.environ["INPUT_PYTHON"].strip()])
+        if os.environ["INPUT_BUDGET"].strip():
+            cmd.extend(["--budget", os.environ["INPUT_BUDGET"].strip()])
+        if os.environ["INPUT_CHANGED"].strip():
+            cmd.extend(["--changed", os.environ["INPUT_CHANGED"].strip()])
+        for line in os.environ["INPUT_FILES"].splitlines():
+            s = line.strip()
+            if s:
+                cmd.extend(["--file", s])
+        for line in os.environ["INPUT_PYTEST_ARGS"].splitlines():
+            s = line.strip()
+            if s:
+                cmd.append(f"--pytest-arg={s}")
+        if os.environ["INPUT_CHECK"].strip().lower() == "true":
+            cmd.append("--check")
+        cmd.append(os.environ["INPUT_PROJECT"])
+
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.stderr:
+            print(proc.stderr, file=sys.stderr, end="")
+        if proc.stdout:
+            out_json.write_text(proc.stdout, encoding="utf-8")
+
+        findings = 0
+        decorative = 0
+        budget_exhausted = False
+        rows = []
+        if proc.stdout.strip().startswith("{"):
+            doc = json.loads(proc.stdout)
+            findings = len(doc.get("static_findings", []))
+            budget_exhausted = bool(doc.get("budget_exhausted", False))
+            for v in doc.get("verdicts", []):
+                st = v.get("status", "")
+                if st == "decorative_candidate":
+                    decorative += 1
+                rows.append((v.get("path", ""), st, len(v.get("mutants", [])), len(v.get("surviving_mutants", []))))
+
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+            fh.write(f"exit_code={proc.returncode}\n")
+            fh.write(f"static_findings={findings}\n")
+            fh.write(f"decorative_candidates={decorative}\n")
+            fh.write(f"budget_exhausted={'true' if budget_exhausted else 'false'}\n")
+            fh.write(f"json_report={out_json}\n")
+
+        if os.environ["INPUT_SUMMARY"].strip().lower() == "true" and os.environ.get("GITHUB_STEP_SUMMARY"):
+            lines = [
+                "### ostensible Audit Summary",
+                "",
+                f"- **Static tautology findings**: {findings}",
+                f"- **Decorative candidate files**: {decorative}",
+                f"- **Budget exhausted**: {'yes' if budget_exhausted else 'no'}",
+                "",
+                "| Test File | Verdict | Mutants | Survivors |",
+                "| --- | --- | --- | --- |",
+            ]
+            for path, st, muts, survs in rows:
+                lines.append(f"| `{path}` | `{st}` | {muts} | {survs} |")
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as sh:
+                sh.write("\n".join(lines) + "\n")
+
+        sys.exit(proc.returncode)
+        PY

@@ -1,0 +1,33 @@
+{
+  "name": "ostensible",
+  "version": "0.26.0",
+  "description": "Mutate code under test and scan mock tautologies to convict pytest tests that cannot fail.",
+  "author": {
+    "name": "david-engelmann",
+    "url": "https://github.com/david-engelmann"
+  },
+  "homepage": "https://david-engelmann.github.io/ostensible/",
+  "repository": "https://github.com/david-engelmann/ostensible",
+  "license": "MIT",
+  "keywords": ["testing", "ci", "pytest", "mutation-testing", "verification"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "ostensible",
+    "shortDescription": "Convict pytest tests that cannot fail",
+    "longDescription": "Combines a zero-execution pure-Rust static mock and tautology scanner across conftest.py chains with a batched four-family pytest mutation panel so decorative tests are named on pull requests beside the mutants that walked through them.",
+    "developerName": "david-engelmann",
+    "category": "Developer Tools",
+    "capabilities": ["Read"],
+    "websiteURL": "https://david-engelmann.github.io/ostensible/",
+    "privacyPolicyURL": "https://github.com/david-engelmann/ostensible/blob/main/SECURITY.md",
+    "termsOfServiceURL": "https://github.com/david-engelmann/ostensible/blob/main/LICENSE",
+    "defaultPrompt": [
+      "Audit PR-changed pytest tests with ostensible --changed origin/main --check",
+      "Find mock_return_value tautologies across conftest.py chains",
+      "Inspect which mutants walked through a decorative_candidate test"
+    ],
+    "composerIcon": "./docs/media/icon.png",
+    "logo": "./docs/media/icon.png",
+    "screenshots": ["./docs/media/social-card.png"]
+  }
+}

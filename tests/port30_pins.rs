@@ -12,11 +12,16 @@ use ostensible::analyse_project;
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
-const FLAG_NAMES: [&str; 8] = [
+// Mechanical consequence of PORT31 adding --budget, --changed, --file, and --pytest-arg to LONG_FLAGS.
+const FLAG_NAMES: [&str; 12] = [
     "help",
     "json",
     "timeout",
+    "budget",
     "python",
+    "changed",
+    "file",
+    "pytest-arg",
     "check",
     "version",
     "jobs",
@@ -289,10 +294,16 @@ fn test_bare_c_prefix_is_ambiguous_while_ch_and_co_resolve() {
     assert_eq!(code_c, 2);
     assert!(err_c.contains("ostensible: error: unrecognized argument --c"));
 
-    let (code_ch, _, _) = door(&["--ch", &demo]);
+    // Mechanical consequence of PORT31-4 adding --changed alongside --check:
+    // --ch is now ambiguous while --che resolves uniquely to --check.
+    let (code_ch, _, err_ch) = door(&["--ch", &demo]);
+    assert_eq!(code_ch, 2);
+    assert!(err_ch.contains("ostensible: error: unrecognized argument --ch"));
+
+    let (code_che, _, _) = door(&["--che", &demo]);
     assert_eq!(
-        code_ch, 1,
-        "--ch resolves to --check and exits 1 on demo_project"
+        code_che, 1,
+        "--che resolves to --check and exits 1 on demo_project"
     );
 }
 

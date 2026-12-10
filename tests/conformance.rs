@@ -321,6 +321,7 @@ fn build_verdict(spec: &JVal) -> FileVerdict {
         whole_file: spec.get("whole_file").as_bool(),
         no_tests: spec.get("no_tests").as_bool(),
         partial_selection: spec.get("partial_selection").as_bool(),
+        baseline_timed_out: false,
     }
 }
 
@@ -364,6 +365,10 @@ fn build_analysis(spec: &JVal) -> Analysis {
             JVal::Null => None,
             value => Some(value.as_str().to_string()),
         },
+        budget_seconds: None,
+        budget_exhausted: false,
+        scope_base: None,
+        scope_files: Vec::new(),
     }
 }
 
@@ -371,6 +376,7 @@ fn canon(value: &JsonValue) -> JVal {
     match value {
         JsonValue::Str(text) => JVal::Str(text.clone()),
         JsonValue::Int(number) => JVal::Int(*number),
+        JsonValue::Float(number) => JVal::Float(*number),
         JsonValue::Bool(flag) => JVal::Bool(*flag),
         JsonValue::List(items) => JVal::List(items.iter().map(canon).collect()),
         JsonValue::Object(pairs) => {

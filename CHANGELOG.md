@@ -2,6 +2,16 @@
 
 All notable changes to ostensible are recorded in this file.
 
+## 0.26.0 on 2026-12-10
+
+- Enforce `--timeout SECONDS` strictly per single `pytest` file invocation (retiring the item-count multiplier) and fix `whole_file` baseline timeouts to report `inconclusive` (`PORT31-1`).
+- Spawn Unix `pytest` children in isolated process groups (`process_group(0)`) with `stdin` bound to null, killing the full process group on timeout and on `SIGINT`/`SIGTERM`/`Drop` alongside RAII cleanup of every `ostensible-*` scratch directory (`PORT31-2`).
+- Add `--budget SECONDS` to cap total wall-clock runtime, marking unjudged files and functions `inconclusive` and recording additive `budget_seconds` and `budget_exhausted` metadata (`PORT31-3`).
+- Add `--changed BASE` and repeatable `--file PATH` PR scoping, judging only selected test files and mutating only their statically imported source modules with additive `scope` metadata (`PORT31-4`).
+- Add repeatable `--pytest-arg ARG` pass-through for extra `pytest` flags in existing CI jobs (`PORT31-5`).
+- Add `#[cfg(target_arch = "wasm32")]` inline parser/scanner/unparser execution and pure-memory `inspect_source_str` API (`PORT31-6`).
+- Ship zero-server browser WASM Tautology & Mutation Lab (`playground/`), `examples/bench.rs`, reusable `action.yml`, Windows `install.ps1`, portable static `musl` Linux release archives, Homebrew formula, agent skill/plugins, deterministic brand media, 14-chapter handbook, SLSA attestation on `SHA256SUMS`, and OIDC `crates.io` Trusted Publishing (`PORT31-7`).
+
 ## 0.25.0 on 2026-12-03
 
 - Add `--completions bash|zsh|fish|powershell` shell completion generation (`PORT30`).

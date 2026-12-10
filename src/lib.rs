@@ -11,6 +11,7 @@ pub mod cli;
 pub mod completions;
 pub mod globmatch;
 pub mod ini;
+pub mod inspect;
 pub mod jsonvalue;
 pub mod model;
 pub mod mutations;
@@ -28,13 +29,18 @@ pub mod runner;
 pub mod settings;
 pub mod toml;
 
+pub use inspect::{inspect_source_str, SourceInspection};
 pub use model::{
     aggregate_outcomes, Analysis, FileVerdict, FunctionVerdict, Mutant, MutantOutcome,
     StaticFinding,
 };
 pub use mutations::{generate_mutants, GenerateRefusal};
-pub use runner::{analyse_project, analyse_project_with_jobs, RunnerError};
+pub use runner::{
+    analyse_project, analyse_project_with_jobs, analyse_project_with_options,
+    cleanup_active_resources, install_signal_handlers, interrupted_signal, AnalysisOptions,
+    RunnerError,
+};
 pub use settings::{
     file_matches, load_collection_settings, load_collection_settings_with_source, name_matches,
-    CollectionSettings,
+    parse_settings_str, CollectionSettings,
 };

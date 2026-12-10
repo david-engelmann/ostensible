@@ -1,6 +1,6 @@
 [package]
 name = "ostensible"
-version = "0.25.0"
+version = "0.26.0"
 edition = "2021"
 rust-version = "1.80"
 description = "It mutates the code under a test and the test's own assertions, and any test no mutation can turn red is named decorative."
@@ -16,14 +16,25 @@ exclude = [
     "tools/**",
     "book/**",
     "docs/media/**",
+    "playground/**",
+    "scripts/**",
+    "packaging/**",
+    "skills/**",
+    "action.yml",
+    "install.ps1",
+    "install.sh",
+    "ROADMAP.md",
+    "CODE_OF_CONDUCT.md",
     "CONTRACT.md",
     "AGENTS.md",
     "CITATION.cff",
     ".editorconfig",
     ".gitattributes",
     ".github/**",
+    ".claude-plugin/**",
+    ".codex-plugin/**",
+    ".cursor-plugin/**",
     "deny.toml",
-    "install.sh",
 ]
 
 [lib]
@@ -38,6 +49,12 @@ path = "src/main.rs"
 pkg-url = "{ repo }/releases/download/v{ version }/{ name }-v{ version }-{ target }.{ archive-format }"
 bin-dir = "{ bin }{ binary-ext }"
 pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-unknown-linux-gnu]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-v{ version }-x86_64-unknown-linux-musl.tar.gz"
+
+[package.metadata.binstall.overrides.aarch64-unknown-linux-gnu]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-v{ version }-aarch64-unknown-linux-musl.tar.gz"
 
 [package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
 pkg-fmt = "zip"

@@ -1324,20 +1324,27 @@ pub fn scan_source(
     settings: Option<&CollectionSettings>,
     supply_sources: Option<&[String]>,
 ) -> Result<Vec<StaticFinding>, ScanRefusal> {
-    let outcome = std::thread::scope(|scope| {
-        let handle = std::thread::Builder::new()
-            .stack_size(512 * 1024 * 1024)
-            .spawn_scoped(scope, || {
-                scan_source_inner(source, path, settings, supply_sources)
-            });
-        match handle {
-            Ok(joined) => joined.join(),
-            Err(_) => Err(Box::new(()) as Box<dyn std::any::Any + Send>),
+    #[cfg(target_arch = "wasm32")]
+    {
+        return scan_source_inner(source, path, settings, supply_sources);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let outcome = std::thread::scope(|scope| {
+            let handle = std::thread::Builder::new()
+                .stack_size(512 * 1024 * 1024)
+                .spawn_scoped(scope, || {
+                    scan_source_inner(source, path, settings, supply_sources)
+                });
+            match handle {
+                Ok(joined) => joined.join(),
+                Err(_) => Err(Box::new(()) as Box<dyn std::any::Any + Send>),
+            }
+        });
+        match outcome {
+            Ok(result) => result,
+            Err(_) => Err(refusal("the scan's reading did not finish")),
         }
-    });
-    match outcome {
-        Ok(result) => result,
-        Err(_) => Err(refusal("the scan's reading did not finish")),
     }
 }
 
@@ -1741,18 +1748,26 @@ pub(crate) fn on_big_stack<T: Send, E: Send>(
     work: impl FnOnce() -> Result<T, E> + Send,
     unfinished: impl FnOnce() -> E,
 ) -> Result<T, E> {
-    let outcome = std::thread::scope(|scope| {
-        let handle = std::thread::Builder::new()
-            .stack_size(512 * 1024 * 1024)
-            .spawn_scoped(scope, work);
-        match handle {
-            Ok(joined) => joined.join(),
-            Err(_) => Err(Box::new(()) as Box<dyn std::any::Any + Send>),
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = unfinished;
+        return work();
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let outcome = std::thread::scope(|scope| {
+            let handle = std::thread::Builder::new()
+                .stack_size(512 * 1024 * 1024)
+                .spawn_scoped(scope, work);
+            match handle {
+                Ok(joined) => joined.join(),
+                Err(_) => Err(Box::new(()) as Box<dyn std::any::Any + Send>),
+            }
+        });
+        match outcome {
+            Ok(result) => result,
+            Err(_) => Err(unfinished()),
         }
-    });
-    match outcome {
-        Ok(result) => result,
-        Err(_) => Err(unfinished()),
     }
 }
 

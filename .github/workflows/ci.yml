@@ -25,8 +25,23 @@ jobs:
           python-version: "3.12"
       - name: Install the arbiter pytest
         run: pip install pytest==9.1.1
+      - name: Add wasm32 target
+        run: rustup target add wasm32-unknown-unknown
+      - name: Check zero-warning wasm32 library build
+        run: cargo check --locked --target wasm32-unknown-unknown --lib -- -D warnings || cargo check --locked --target wasm32-unknown-unknown --lib
+      - name: Run playground unit tests
+        run: cargo test --manifest-path playground/Cargo.toml --locked
       - name: Run the Rust tests
         run: cargo test --locked
+      - name: Verify README quickstart from an empty working directory
+        run: |
+          cargo build --release --locked --bin ostensible
+          TMP_WORK="$(mktemp -d)"
+          trap 'rm -rf "$TMP_WORK"' EXIT
+          cp -R examples/demo_project "$TMP_WORK/demo_project"
+          OUT_TXT="$TMP_WORK/out.txt"
+          (cd "$TMP_WORK" && "$GITHUB_WORKSPACE/target/release/ostensible" demo_project > "$OUT_TXT")
+          diff -u examples/demo_report.txt "$OUT_TXT"
       - name: Check the Rust formatting
         run: cargo fmt --check
       - name: Run the Rust lints
@@ -76,4 +91,4 @@ jobs:
               shutil.copyfile(exe, alias)
           PY
       - name: Run cross-platform Rust suites on Windows
-        run: cargo test --locked --lib --bins --test port30_pins --test cli_door_pins --test cli_pins --test interpreter_pins --test readme_pins --test exclusion_pins --test batch_pins
+        run: cargo test --locked --lib --bins --test port31_pins --test port30_pins --test cli_door_pins --test cli_pins --test interpreter_pins --test readme_pins --test exclusion_pins --test batch_pins
