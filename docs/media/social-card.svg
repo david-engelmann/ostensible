@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="ostensible social card">
-  <title>ostensible v0.26.0 - Convict tests that cannot fail</title>
+  <title>ostensible v0.26.1 - Convict tests that cannot fail</title>
   <defs>
     <radialGradient id="sc-glow" cx="24%" cy="34%" r="58%">
       <stop offset="0%" stop-color="#2a111a"/>
@@ -15,7 +15,7 @@
 
   <text x="58" y="68" fill="#9ca3af" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="19" font-weight="600">github.com/david-engelmann/ostensible</text>
   <rect x="1116" y="42" width="106" height="36" rx="18" fill="#32101a" stroke="#f43f5e" stroke-width="1.5"/>
-  <text x="1169" y="66" text-anchor="middle" fill="#fb7185" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="16" font-weight="700">v0.26.0</text>
+  <text x="1169" y="66" text-anchor="middle" fill="#fb7185" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="16" font-weight="700">v0.26.1</text>
 
   <g transform="translate(58, 178)">
     <rect x="0" y="0" width="74" height="74" rx="18" fill="#14161c" stroke="#f43f5e" stroke-width="2.6"/>

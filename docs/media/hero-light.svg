@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 390" width="960" height="390" role="img" aria-label="ostensible static tautology scan and four-family mutation panel">
-  <title>ostensible v0.26.0 static mock tautology scan and four-family pytest mutation panel</title>
+  <title>ostensible v0.26.1 static mock tautology scan and four-family pytest mutation panel</title>
   <defs>
     <pattern id="grid-light" width="24" height="24" patternUnits="userSpaceOnUse">
       <circle cx="2" cy="2" r="1" fill="#d1ccc0" opacity="0.45"/>
@@ -7,7 +7,7 @@
   </defs>
   <rect width="960" height="390" rx="20" fill="#f7f6f2" stroke="#d6d1c4" stroke-width="1.5"/>
   <rect width="960" height="390" rx="20" fill="url(#grid-light)"/>
-  <text x="30" y="40" fill="#be123c" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="700" letter-spacing="1.2">FALSIFIABILITY AUDIT  /  OSTENSIBLE v0.26.0</text>
+  <text x="30" y="40" fill="#be123c" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="700" letter-spacing="1.2">FALSIFIABILITY AUDIT  /  OSTENSIBLE v0.26.1</text>
   <text x="30" y="70" fill="#111827" font-family="'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="750">A green test proves nothing if it cannot fail. <tspan fill="#6b7280" font-size="15.5" font-weight="450">Convict mock tautologies and decorative tests.</tspan></text>
 
   <rect x="28" y="96" width="302" height="232" rx="14" fill="#ffffff" stroke="#d1ccc0" stroke-width="1.4"/>

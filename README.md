@@ -139,7 +139,7 @@ curl -fsSL https://raw.githubusercontent.com/david-engelmann/ostensible/main/ins
 export PATH="$HOME/.local/bin:$PATH"
 
 # Homebrew (macOS and Linux)
-brew install --formula packaging/homebrew/ostensible.rb
+brew install david-engelmann/tap/ostensible
 
 # From crates.io or cargo-binstall
 cargo install ostensible --locked
