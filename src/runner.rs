@@ -23,7 +23,7 @@ use std::sync::Once;
 use std::time::{Duration, Instant};
 
 use crate::model::{
-    aggregate_outcomes, Analysis, FileVerdict, FunctionVerdict, Mutant, MutantOutcome,
+    aggregate_outcomes, Analysis, FileVerdict, FunctionVerdict, Mutant, MutantOutcome, SkippedFile,
 };
 use crate::mutations::generate_mutants;
 use crate::pyast::{Stmt, StmtKind};
@@ -343,6 +343,42 @@ fn relative_posix(path: &Path, base: &Path) -> String {
         .join("/")
 }
 
+/// The closed reason vocabulary of the skipped files record
+/// under PORT33-1, the port's own refusal wording naming the
+/// standing refusal causes.
+const SKIPPED_NOT_READ: &str = "the file could not be read";
+const SKIPPED_NOT_UTF8: &str = "the file does not decode as UTF-8";
+const SKIPPED_PARSER: &str = "the parser refuses the file";
+const SKIPPED_SCANNER: &str = "the scanner refuses the file";
+
+/// Record one file set aside, under PORT33-2. A file stands
+/// in the record once, under the first cause that set it
+/// aside, so a later site meeting the same file adds nothing.
+fn record_skipped(record: &mut Vec<SkippedFile>, path: &Path, project: &Path, reason: &str) {
+    let display = relative_posix(path, project);
+    if record.iter().any(|entry| entry.path == display) {
+        return;
+    }
+    record.push(SkippedFile {
+        path: display,
+        reason: reason.to_string(),
+    });
+}
+
+/// Read a file's text for a site that sets the file aside on
+/// a refusal, classifying the refusal as the could not be
+/// read cause or the does not decode cause of PORT33-1, on
+/// the two wordings read_text itself refuses under.
+fn read_text_classified(path: &Path) -> std::result::Result<String, &'static str> {
+    read_text(path).map_err(|error| {
+        if error.message == SKIPPED_NOT_UTF8 {
+            SKIPPED_NOT_UTF8
+        } else {
+            SKIPPED_NOT_READ
+        }
+    })
+}
+
 fn is_test_file(path: &Path, settings: &CollectionSettings, project: &Path) -> bool {
     let name = path
         .file_name()
@@ -428,7 +464,11 @@ fn chain_floor(project: &Path, test_file: &Path) -> PathBuf {
     }
 }
 
-fn conftest_chain(project: &Path, test_file: &Path) -> Result<Vec<String>> {
+fn conftest_chain(
+    project: &Path,
+    test_file: &Path,
+    skipped: &mut Vec<SkippedFile>,
+) -> Result<Vec<String>> {
     let floor = chain_floor(project, test_file);
     let mut folders: Vec<PathBuf> = Vec::new();
     let mut folder = test_file
@@ -447,17 +487,22 @@ fn conftest_chain(project: &Path, test_file: &Path) -> Result<Vec<String>> {
     for folder in folders.iter().rev() {
         let candidate = folder.join("conftest.py");
         if candidate.is_file() {
-            if let Ok(source) = read_text(&candidate) {
-                if crate::pyscan::scan_source(
-                    "",
-                    "conftest.py",
-                    None,
-                    Some(std::slice::from_ref(&source)),
-                )
-                .is_ok()
-                {
-                    sources.push(source);
+            match read_text_classified(&candidate) {
+                Ok(source) => {
+                    if crate::pyscan::scan_source(
+                        "",
+                        "conftest.py",
+                        None,
+                        Some(std::slice::from_ref(&source)),
+                    )
+                    .is_ok()
+                    {
+                        sources.push(source);
+                    } else {
+                        record_skipped(skipped, &candidate, project, SKIPPED_SCANNER);
+                    }
                 }
+                Err(reason) => record_skipped(skipped, &candidate, project, reason),
             }
         }
     }
@@ -1269,6 +1314,7 @@ fn file_mutants(
     sources: &[PathBuf],
     project: &Path,
     scoped_imports: Option<(&str, &[String])>,
+    skipped: &mut Vec<SkippedFile>,
 ) -> Result<Vec<MutantJob>> {
     let selected_sources = match scoped_imports {
         Some((source_text, chain)) => {
@@ -1279,10 +1325,15 @@ fn file_mutants(
     let mut jobs = Vec::new();
     for source_file in selected_sources {
         let relative_source = source_file.strip_prefix(project).unwrap_or(&source_file);
-        let Ok(text) = read_text(&source_file) else {
-            continue;
+        let text = match read_text_classified(&source_file) {
+            Ok(text) => text,
+            Err(reason) => {
+                record_skipped(skipped, &source_file, project, reason);
+                continue;
+            }
         };
         let Ok(generated) = generate_mutants(&text) else {
+            record_skipped(skipped, &source_file, project, SKIPPED_PARSER);
             continue;
         };
         for mutant in generated {
@@ -1672,16 +1723,23 @@ pub fn analyse_project_with_options(
     let mut static_findings = Vec::new();
     let mut test_files: Vec<PathBuf> = Vec::new();
     let mut prepared: Vec<(String, Vec<String>, Vec<String>)> = Vec::new();
+    let mut skipped_files: Vec<SkippedFile> = Vec::new();
     for test_file in &selected_tests {
-        let Ok(source_text) = read_text(test_file) else {
-            continue;
+        let source_text = match read_text_classified(test_file) {
+            Ok(text) => text,
+            Err(reason) => {
+                record_skipped(&mut skipped_files, test_file, &project, reason);
+                continue;
+            }
         };
         let Ok(items) = selectable_test_items(&source_text, Some(&settings)) else {
+            record_skipped(&mut skipped_files, test_file, &project, SKIPPED_PARSER);
             continue;
         };
         let display = relative_posix(test_file, &project);
-        let chain = conftest_chain(&project, test_file)?;
+        let chain = conftest_chain(&project, test_file, &mut skipped_files)?;
         let Ok(findings) = scan_file(test_file, &display, Some(&settings), Some(&chain)) else {
+            record_skipped(&mut skipped_files, test_file, &project, SKIPPED_SCANNER);
             continue;
         };
         static_findings.extend(findings);
@@ -1724,7 +1782,13 @@ pub fn analyse_project_with_options(
             } else {
                 None
             };
-            file_mutants(&test_files[index], &sources, &project, scoped_imports)?
+            file_mutants(
+                &test_files[index],
+                &sources,
+                &project,
+                scoped_imports,
+                &mut skipped_files,
+            )?
         } else {
             Vec::new()
         };
@@ -1874,6 +1938,7 @@ pub fn analyse_project_with_options(
         }
     }
 
+    skipped_files.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(Analysis {
         project: project
             .file_name()
@@ -1888,6 +1953,7 @@ pub fn analyse_project_with_options(
         scope_base: options.changed_base.clone(),
         scope_base_sha,
         scope_files,
+        skipped_files,
     })
 }
 

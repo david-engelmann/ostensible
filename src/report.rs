@@ -116,6 +116,12 @@ pub fn to_text(analysis: &Analysis) -> String {
             lines.push(format!("collection settings source - {}", source));
         }
     }
+    for skipped in &analysis.skipped_files {
+        lines.push(format!(
+            "skipped file - {} - {}",
+            skipped.path, skipped.reason
+        ));
+    }
     if let Some(base) = &analysis.scope_base {
         match &analysis.scope_base_sha {
             Some(sha) => lines.push(format!("scope base - {base} ({sha})")),
