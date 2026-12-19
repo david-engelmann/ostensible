@@ -11,7 +11,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use ostensible::jsonvalue::JsonValue;
 use ostensible::model::Analysis;
-use ostensible::{analyse_project, analyse_project_with_jobs};
+use ostensible::{
+    analyse_project, analyse_project_with_jobs, analyse_project_with_options, AnalysisOptions,
+};
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
@@ -312,13 +314,63 @@ fn test_text_render_carries_the_skipped_lines() {
         .expect("valid sibling tests still analyse cleanly");
     let rendered = ostensible::report::to_text(&analysis);
     let _ = fs::remove_dir_all(&root);
+    for line in [
+        "skipped file - test_bad_utf8.py - the file does not decode as UTF-8",
+        "skipped file - test_broken_syntax.py - the parser refuses the file",
+    ] {
+        assert_eq!(
+            rendered.matches(line).count(),
+            1,
+            "text render carries the line exactly once: {rendered}"
+        );
+        let standing = rendered.find(line).expect("the line stands");
+        assert!(
+            standing > rendered.find("schema - ostensible-report/3").unwrap()
+                && standing < rendered.find("static findings").unwrap(),
+            "the line stands in the header, before the findings: {rendered}"
+        );
+    }
+}
+
+#[test]
+fn test_text_render_places_skipped_lines_beside_the_settings_source() {
+    let root = scratch("text-settings");
+    let outer = root.join("host-dir");
+    let proj = outer.join("team").join("service");
+    fs::create_dir_all(&proj).expect("nested project stands");
+    fs::write(
+        outer.join("pytest.ini"),
+        "[pytest]\npython_files = check_*.py\n",
+    )
+    .expect("ancestor pytest.ini writes");
+    fs::write(proj.join("calc.py"), "def double(x):\n    return x * 2\n").expect("source writes");
+    fs::write(
+        proj.join("check_calc.py"),
+        "from calc import double\n\n\ndef test_double():\n    assert double(3) == 6\n",
+    )
+    .expect("test writes");
+    fs::write(
+        proj.join("check_broken.py"),
+        "def test_bad(:\n    assert True\n",
+    )
+    .expect("broken test writes");
+
+    let analysis = analyse_project(&proj, 20.0, Path::new("python3"))
+        .expect("analysis with ancestor config succeeds");
+    let rendered = ostensible::report::to_text(&analysis);
+    let _ = fs::remove_dir_all(&root);
+    let source_line = "collection settings source - ../..";
+    let skipped_line = "skipped file - check_broken.py - the parser refuses the file";
     assert!(
-        rendered.contains("skipped file - test_bad_utf8.py - the file does not decode as UTF-8"),
-        "text render carries no decode line: {rendered}"
+        rendered.contains(source_line),
+        "text render carries the settings source line: {rendered}"
     );
+    assert_eq!(rendered.matches(skipped_line).count(), 1);
+    let standing = rendered.find(skipped_line).expect("the line stands");
     assert!(
-        rendered.contains("skipped file - test_broken_syntax.py - the parser refuses the file"),
-        "text render carries no parser line: {rendered}"
+        standing > rendered.find(source_line).unwrap()
+            && standing < rendered.find("static findings").unwrap(),
+        "the skipped line stands after the settings source line and before the findings: {rendered}"
     );
 }
 
@@ -398,13 +450,124 @@ fn test_demo_reports_stay_byte_identical_under_port33() {
 
 #[test]
 fn test_library_refusals_stand_preserved() {
-    assert!(ostensible::pyscan::scan_source("def bad(:\n", "bad.py", None, None).is_err());
-    assert!(ostensible::pyselect::selectable_test_items("def bad(:\n", None).is_err());
-    assert!(ostensible::generate_mutants("def bad(:\n").is_err());
+    let parse = "the source does not parse under the port's reading";
+    let refusal = ostensible::pyscan::scan_source("def bad(:\n", "bad.py", None, None)
+        .expect_err("scan_source refuses the broken source");
+    assert_eq!(refusal.message, parse);
+    let refusal = ostensible::pyselect::selectable_test_items("def bad(:\n", None)
+        .expect_err("selectable_test_items refuses the broken source");
+    assert_eq!(refusal.message, parse);
+    let refusal = ostensible::generate_mutants("def bad(:\n")
+        .expect_err("generate_mutants refuses the broken source");
+    assert_eq!(refusal.message, parse);
 
     let root = scratch("refusals");
     let broken = root.join("bad.py");
     fs::write(&broken, "def bad(:\n").expect("broken file writes");
-    assert!(ostensible::pyscan::scan_file(&broken, "bad.py", None, None).is_err());
+    let refusal = ostensible::pyscan::scan_file(&broken, "bad.py", None, None)
+        .expect_err("scan_file refuses the broken file");
+    assert_eq!(refusal.message, parse);
+    let non_utf8 = root.join("badutf.py");
+    fs::write(&non_utf8, [0xff, 0xfe, 0x00]).expect("non-utf8 file writes");
+    let refusal = ostensible::pyscan::scan_file(&non_utf8, "badutf.py", None, None)
+        .expect_err("scan_file refuses the non-utf8 file");
+    assert_eq!(refusal.message, "the file does not decode as UTF-8");
     let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn test_unpaired_and_excluded_broken_files_stand_unrecorded() {
+    let root = scratch("unrecorded");
+    let proj = root.join("proj");
+    fs::create_dir_all(proj.join(".venv")).expect("project stands");
+    valid_pair(&proj);
+    fs::write(proj.join("orphan.py"), "def oops(:\n    pass\n").expect("orphan source writes");
+    fs::write(
+        proj.join(".venv/test_broken.py"),
+        "def test_bad(:\n    pass\n",
+    )
+    .expect("excluded test writes");
+
+    let analysis = analyse_project(&proj, 20.0, Path::new("python3"))
+        .expect("clean analysis beside unopened broken files");
+    let _ = fs::remove_dir_all(&root);
+    assert_eq!(analysis.verdicts.len(), 1);
+    assert_eq!(skipped_entries(&analysis), None);
+}
+
+#[test]
+fn test_nested_broken_test_file_recorded_with_posix_spelling() {
+    let root = scratch("nested");
+    let proj = root.join("proj");
+    fs::create_dir_all(proj.join("sub")).expect("project stands");
+    valid_pair(&proj);
+    fs::write(
+        proj.join("sub/test_broken.py"),
+        "def test_bad(:\n    assert True\n",
+    )
+    .expect("nested broken test writes");
+
+    let analysis = analyse_project(&proj, 20.0, Path::new("python3"))
+        .expect("valid sibling tests still analyse cleanly");
+    let _ = fs::remove_dir_all(&root);
+    assert_eq!(analysis.verdicts.len(), 1);
+    assert_eq!(
+        skipped_entries(&analysis),
+        Some(pairs(&[("sub/test_broken.py", PARSER)]))
+    );
+}
+
+#[test]
+fn test_scoped_run_records_only_the_selected_broken_file() {
+    let root = scratch("scoped");
+    let proj = root.join("proj");
+    fs::create_dir_all(&proj).expect("project stands");
+    valid_pair(&proj);
+    fs::write(
+        proj.join("test_broken_syntax.py"),
+        "def test_bad(:\n    assert True\n",
+    )
+    .expect("broken test writes");
+    fs::write(proj.join("test_bad_utf8.py"), [0xff, 0xfe, 0x00, b'\n'])
+        .expect("non-utf8 test writes");
+
+    let options = AnalysisOptions {
+        test_files: vec![proj.join("test_broken_syntax.py")],
+        ..Default::default()
+    };
+    let analysis = analyse_project_with_options(&proj, 20.0, Path::new("python3"), &options)
+        .expect("scoped analysis completes");
+    let _ = fs::remove_dir_all(&root);
+    assert!(analysis.verdicts.is_empty());
+    assert_eq!(
+        skipped_entries(&analysis),
+        Some(pairs(&[("test_broken_syntax.py", PARSER)]))
+    );
+}
+
+#[test]
+fn test_source_set_aside_at_two_gatherings_recorded_once() {
+    let root = scratch("twice");
+    let proj = root.join("proj");
+    fs::create_dir_all(&proj).expect("project stands");
+    fs::write(proj.join("widget.py"), "def oops(:\n    pass\n").expect("broken source writes");
+    fs::write(
+        proj.join("test_widget.py"),
+        "def test_ok():\n    assert 1 + 1 == 2\n",
+    )
+    .expect("paired test writes");
+    fs::write(
+        proj.join("test_gamma.py"),
+        "def test_gamma():\n    assert 2 * 3 == 6\n",
+    )
+    .expect("unpaired test writes");
+
+    let analysis = analyse_project(&proj, 20.0, Path::new("python3"))
+        .expect("analysis completes beside the refused source");
+    let _ = fs::remove_dir_all(&root);
+    assert_eq!(analysis.verdicts.len(), 2);
+    assert_eq!(
+        skipped_entries(&analysis),
+        Some(pairs(&[("widget.py", PARSER)]))
+    );
 }
