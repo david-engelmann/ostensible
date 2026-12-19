@@ -370,8 +370,8 @@ fn test_clean_project_dict_and_text_carry_no_skipped_record() {
     fs::create_dir_all(&proj).expect("project stands");
     valid_pair(&proj);
 
-    let analysis = analyse_project(&proj, 20.0, Path::new("python3"))
-        .expect("clean project analyses");
+    let analysis =
+        analyse_project(&proj, 20.0, Path::new("python3")).expect("clean project analyses");
     let rendered_text = ostensible::report::to_text(&analysis);
     let rendered_json = ostensible::report::to_json(&analysis);
     let _ = fs::remove_dir_all(&root);
