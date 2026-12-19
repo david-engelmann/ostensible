@@ -1938,7 +1938,7 @@ pub fn analyse_project_with_options(
         }
     }
 
-    skipped_files.sort_by(|a, b| a.path.cmp(&b.path));
+    skipped_files.sort_by(|a, b| Path::new(&a.path).cmp(Path::new(&b.path)));
     Ok(Analysis {
         project: project
             .file_name()

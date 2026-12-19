@@ -546,6 +546,35 @@ fn test_scoped_run_records_only_the_selected_broken_file() {
 }
 
 #[test]
+fn test_record_stands_in_discovery_order_at_the_prefix_edge() {
+    let root = scratch("order");
+    let proj = root.join("proj");
+    fs::create_dir_all(proj.join("a")).expect("project stands");
+    fs::create_dir_all(proj.join("a.b")).expect("dotted folder stands");
+    fs::write(
+        proj.join("a/test_broken.py"),
+        "def test_bad(:\n    assert True\n",
+    )
+    .expect("plain folder test writes");
+    fs::write(
+        proj.join("a.b/test_broken.py"),
+        "def test_bad(:\n    assert True\n",
+    )
+    .expect("dotted folder test writes");
+
+    let analysis = analyse_project(&proj, 20.0, Path::new("python3"))
+        .expect("analysis completes beside both refused files");
+    let _ = fs::remove_dir_all(&root);
+    assert_eq!(
+        skipped_entries(&analysis),
+        Some(pairs(&[
+            ("a/test_broken.py", PARSER),
+            ("a.b/test_broken.py", PARSER),
+        ]))
+    );
+}
+
+#[test]
 fn test_source_set_aside_at_two_gatherings_recorded_once() {
     let root = scratch("twice");
     let proj = root.join("proj");
