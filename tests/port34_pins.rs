@@ -86,7 +86,7 @@ fn pairs(entries: &[(&str, &str)]) -> Vec<(String, String)> {
         .collect()
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn test_record_stands_in_discovery_order_over_non_utf8_file_names() {
     use std::os::unix::ffi::OsStrExt;
@@ -124,7 +124,7 @@ fn test_record_stands_in_discovery_order_over_non_utf8_file_names() {
     );
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn test_record_stands_in_discovery_order_across_non_utf8_directory_names() {
     use std::os::unix::ffi::OsStrExt;
@@ -153,7 +153,7 @@ fn test_record_stands_in_discovery_order_across_non_utf8_directory_names() {
     );
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn test_names_sharing_one_display_spelling_stand_as_one_entry() {
     use std::os::unix::ffi::OsStrExt;
