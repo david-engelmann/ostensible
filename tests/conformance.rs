@@ -373,6 +373,8 @@ fn build_analysis(spec: &JVal) -> Analysis {
         // Mechanical consequence of PORT32-3 adding scope_base_sha to Analysis.
         scope_base_sha: None,
         scope_files: Vec::new(),
+        // Mechanical consequence of PORT33-1 adding skipped_files to Analysis.
+        skipped_files: Vec::new(),
     }
 }
 

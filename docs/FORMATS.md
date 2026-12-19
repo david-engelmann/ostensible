@@ -10,6 +10,7 @@ Top-level object keys (sorted lexicographically, 2-space indented)
 - `budget_seconds` Optional positive float present when `--budget` is supplied.
 - `collection_settings` Optional object present only when non-default `python_files`, `python_classes`, or `python_functions` patterns are active.
 - `collection_settings_source` Optional string present when non-default settings apply, set to `"project root"` when governed at `<project>` or the relative parent walk (`".."`, `"../.."`, and so on) when inherited from above `<project>`.
+- `skipped_files` Optional array present only when the analysis set a file aside, carrying one object per set-aside file in discovery order, each object carrying `path` (relative path to the file inside `<project>`) and `reason` (one of `"the file could not be read"`, `"the file does not decode as UTF-8"`, `"the parser refuses the file"`, or `"the scanner refuses the file"`).
 - `project` String directory name of `<project>`.
 - `schema` Always `"ostensible-report/3"`.
 - `scope` Optional object present when `--changed` or `--file` scoped the run, carrying `files` (list of relative test paths), optional `base` (git ref), and optional `base_sha` (resolved 40-character merge-base or verified base commit SHA).

@@ -30,6 +30,25 @@ impl StaticFinding {
     }
 }
 
+/// One file the analysis set aside, and the cause that set
+/// it aside. The record stands under PORT33, the runner
+/// filling it at the sites that set files aside and the
+/// report carrying it only where it is non-empty.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SkippedFile {
+    pub path: String,
+    pub reason: String,
+}
+
+impl SkippedFile {
+    pub fn to_dict(&self) -> JsonValue {
+        JsonValue::Object(vec![
+            ("path".to_string(), JsonValue::Str(self.path.clone())),
+            ("reason".to_string(), JsonValue::Str(self.reason.clone())),
+        ])
+    }
+}
+
 /// One mutant of one source module. The record stands as
 /// the Python states it, kind, line, detail, and source in
 /// that field order, and the generation that fills it stands
@@ -380,6 +399,7 @@ pub struct Analysis {
     pub scope_base: Option<String>,
     pub scope_base_sha: Option<String>,
     pub scope_files: Vec<String>,
+    pub skipped_files: Vec<SkippedFile>,
 }
 
 impl Analysis {
@@ -454,6 +474,17 @@ impl Analysis {
                 ),
             ));
             pairs.push(("scope".to_string(), JsonValue::Object(scope_pairs)));
+        }
+        if !self.skipped_files.is_empty() {
+            pairs.push((
+                "skipped_files".to_string(),
+                JsonValue::List(
+                    self.skipped_files
+                        .iter()
+                        .map(|item| item.to_dict())
+                        .collect(),
+                ),
+            ));
         }
         JsonValue::Object(pairs)
     }
