@@ -354,15 +354,29 @@ const SKIPPED_SCANNER: &str = "the scanner refuses the file";
 /// Record one file set aside, under PORT33-2. A file stands
 /// in the record once, under the first cause that set it
 /// aside, so a later site meeting the same file adds nothing.
-fn record_skipped(record: &mut Vec<SkippedFile>, path: &Path, project: &Path, reason: &str) {
+/// The record carries each entry's native project relative
+/// path beside the entry, so the final ordering can compare
+/// the native paths discovery returns, under PORT34-1, while
+/// the entry itself carries the display spelling PORT33-1
+/// states, the spelling the dedupe above stands on.
+fn record_skipped(
+    record: &mut Vec<(PathBuf, SkippedFile)>,
+    path: &Path,
+    project: &Path,
+    reason: &str,
+) {
     let display = relative_posix(path, project);
-    if record.iter().any(|entry| entry.path == display) {
+    if record.iter().any(|(_, entry)| entry.path == display) {
         return;
     }
-    record.push(SkippedFile {
-        path: display,
-        reason: reason.to_string(),
-    });
+    let native = path.strip_prefix(project).unwrap_or(path).to_path_buf();
+    record.push((
+        native,
+        SkippedFile {
+            path: display,
+            reason: reason.to_string(),
+        },
+    ));
 }
 
 /// Read a file's text for a site that sets the file aside on
@@ -467,7 +481,7 @@ fn chain_floor(project: &Path, test_file: &Path) -> PathBuf {
 fn conftest_chain(
     project: &Path,
     test_file: &Path,
-    skipped: &mut Vec<SkippedFile>,
+    skipped: &mut Vec<(PathBuf, SkippedFile)>,
 ) -> Result<Vec<String>> {
     let floor = chain_floor(project, test_file);
     let mut folders: Vec<PathBuf> = Vec::new();
@@ -1314,7 +1328,7 @@ fn file_mutants(
     sources: &[PathBuf],
     project: &Path,
     scoped_imports: Option<(&str, &[String])>,
-    skipped: &mut Vec<SkippedFile>,
+    skipped: &mut Vec<(PathBuf, SkippedFile)>,
 ) -> Result<Vec<MutantJob>> {
     let selected_sources = match scoped_imports {
         Some((source_text, chain)) => {
@@ -1723,23 +1737,23 @@ pub fn analyse_project_with_options(
     let mut static_findings = Vec::new();
     let mut test_files: Vec<PathBuf> = Vec::new();
     let mut prepared: Vec<(String, Vec<String>, Vec<String>)> = Vec::new();
-    let mut skipped_files: Vec<SkippedFile> = Vec::new();
+    let mut skipped_record: Vec<(PathBuf, SkippedFile)> = Vec::new();
     for test_file in &selected_tests {
         let source_text = match read_text_classified(test_file) {
             Ok(text) => text,
             Err(reason) => {
-                record_skipped(&mut skipped_files, test_file, &project, reason);
+                record_skipped(&mut skipped_record, test_file, &project, reason);
                 continue;
             }
         };
         let Ok(items) = selectable_test_items(&source_text, Some(&settings)) else {
-            record_skipped(&mut skipped_files, test_file, &project, SKIPPED_PARSER);
+            record_skipped(&mut skipped_record, test_file, &project, SKIPPED_PARSER);
             continue;
         };
         let display = relative_posix(test_file, &project);
-        let chain = conftest_chain(&project, test_file, &mut skipped_files)?;
+        let chain = conftest_chain(&project, test_file, &mut skipped_record)?;
         let Ok(findings) = scan_file(test_file, &display, Some(&settings), Some(&chain)) else {
-            record_skipped(&mut skipped_files, test_file, &project, SKIPPED_SCANNER);
+            record_skipped(&mut skipped_record, test_file, &project, SKIPPED_SCANNER);
             continue;
         };
         static_findings.extend(findings);
@@ -1787,7 +1801,7 @@ pub fn analyse_project_with_options(
                 &sources,
                 &project,
                 scoped_imports,
-                &mut skipped_files,
+                &mut skipped_record,
             )?
         } else {
             Vec::new()
@@ -1938,7 +1952,9 @@ pub fn analyse_project_with_options(
         }
     }
 
-    skipped_files.sort_by(|a, b| Path::new(&a.path).cmp(Path::new(&b.path)));
+    skipped_record.sort_by(|a, b| a.0.cmp(&b.0));
+    let skipped_files: Vec<SkippedFile> =
+        skipped_record.into_iter().map(|(_, entry)| entry).collect();
     Ok(Analysis {
         project: project
             .file_name()
