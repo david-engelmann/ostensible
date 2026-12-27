@@ -245,6 +245,23 @@ fn sets_test_false(node: &Stmt) -> bool {
     false
 }
 
+/// Whether a class body assigns the constant True to
+/// __test__.
+fn sets_test_true(node: &Stmt) -> bool {
+    for member in def_body(node) {
+        if let StmtKind::Assign { targets, value } = &member.kind {
+            if let ExprKind::Constant(ConstVal::Bool(true)) = &value.kind {
+                for target in targets {
+                    if matches!(&target.kind, ExprKind::Name(name) if name == "__test__") {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
 /// The constant boolean an expression spells, where it
 /// spells one.
 fn bool_constant(expr: &Expr) -> Option<bool> {
@@ -261,11 +278,16 @@ fn bool_constant(expr: &Expr) -> Option<bool> {
 /// standings of PORT35-2 and PORT35-4 withhold, and the
 /// withheld methods hold the statement identifiers of the
 /// method definitions PORT35-4 withholds from outside a
-/// class body.
+/// class body. The restored definitions hold the statement
+/// identifiers of the class definitions a later assignment
+/// of the constant True stands on from outside a class
+/// body, the standing the amendment to PORT35-4 reads
+/// between a class and a deselected base.
 struct TestStandings {
     module: bool,
     withheld_defs: HashSet<usize>,
     withheld_methods: HashSet<usize>,
+    restored_defs: HashSet<usize>,
 }
 
 /// Read the module body's __test__ assignments in source
@@ -276,8 +298,11 @@ struct TestStandings {
 /// an assignment of the constant False withheld, and a
 /// redefinition of a name stands clear of every assignment
 /// that landed on the definition it replaces, the new
-/// definition's own identifier standing in no set. An
-/// assignment on a name the body does not define stands
+/// definition's own identifier standing in no set. The
+/// bare name assignment follows the same discipline under
+/// the amendment to PORT35-1, the module standing standing
+/// as the value the last assignment on the name leaves.
+/// An assignment on a name the body does not define stands
 /// unread, and an assignment standing under a conditional
 /// or carrying an annotation never reaches this reading,
 /// the walk reading the body's direct statements alone.
@@ -286,6 +311,7 @@ fn test_standings(tree: &Module, classes: &HashMap<String, &Stmt>) -> TestStandi
         module: false,
         withheld_defs: HashSet::new(),
         withheld_methods: HashSet::new(),
+        restored_defs: HashSet::new(),
     };
     // The binding a module level name stands for where the
     // walk stands, the flag stating whether the binding is
@@ -306,18 +332,22 @@ fn test_standings(tree: &Module, classes: &HashMap<String, &Stmt>) -> TestStandi
                 for target in targets {
                     match &target.kind {
                         ExprKind::Name(name) if name == "__test__" => {
-                            if !flag {
-                                standings.module = true;
-                            }
+                            standings.module = !flag;
                         }
                         ExprKind::Attribute { value: inner, attr } if attr == "__test__" => {
                             match &inner.kind {
                                 ExprKind::Name(name) => {
-                                    if let Some((_, def)) = bindings.get(name) {
+                                    if let Some((is_class, def)) = bindings.get(name) {
                                         if flag {
                                             standings.withheld_defs.remove(&def.id);
+                                            if *is_class {
+                                                standings.restored_defs.insert(def.id);
+                                            }
                                         } else {
                                             standings.withheld_defs.insert(def.id);
+                                            if *is_class {
+                                                standings.restored_defs.remove(&def.id);
+                                            }
                                         }
                                     }
                                 }
@@ -413,6 +443,102 @@ fn all_body_withheld_methods(tree: &Module) -> HashSet<usize> {
         }
     }
     withheld
+}
+
+/// The standing one class's own statements leave on the
+/// __test__ name, where they leave one, read under the
+/// amendment to PORT35-4. An assignment of the constant
+/// False standing on the class's name from outside its
+/// body withholds the class, and the class body's own
+/// assignment of the constant False withholds it beside
+/// that standing, as PORT7-9 reads it. An assignment of
+/// the constant True standing on the class's name from
+/// outside its body, or the class body's own assignment
+/// of the constant True, leaves the class standing. A
+/// class whose statements leave no standing on the name
+/// reads as neither, and the walk reads the standing the
+/// last assignment on the name leaves.
+fn own_test_standing(node: &Stmt, standings: &TestStandings) -> Option<bool> {
+    if standings.withheld_defs.contains(&node.id) {
+        return Some(false);
+    }
+    if sets_test_false(node) {
+        return Some(false);
+    }
+    if standings.restored_defs.contains(&node.id) || sets_test_true(node) {
+        return Some(true);
+    }
+    None
+}
+
+/// The standing a class takes from the bases it names,
+/// following the inheritance in the order the effective
+/// method reading follows it, the nearest standing the
+/// walk meets carrying the class. A base whose own
+/// ancestry leaves it no standing passes the walk to the
+/// next base, and a cycle in the bases leaves the class
+/// with no standing from the walk.
+fn inherited_test_standing(
+    node: &Stmt,
+    classes: &HashMap<String, &Stmt>,
+    standings: &TestStandings,
+    seen: &HashSet<usize>,
+) -> Option<bool> {
+    let mut seen = seen.clone();
+    seen.insert(node.id);
+    for base in class_bases(node) {
+        if let ExprKind::Name(name) = &base.kind {
+            if let Some(local) = classes.get(name) {
+                if seen.contains(&local.id) {
+                    continue;
+                }
+                if let Some(standing) = own_test_standing(local, standings) {
+                    return Some(standing);
+                }
+                if let Some(standing) =
+                    inherited_test_standing(local, classes, standings, &seen)
+                {
+                    return Some(standing);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Whether a class's effective __test__ standing is the
+/// constant False, read as the arbiter reads the
+/// attribute on the class object under the amendment to
+/// PORT35-4. The class's own standing carries it where
+/// the class leaves one, and the standing a base carries
+/// reaches it where it leaves none.
+fn class_test_withheld(
+    node: &Stmt,
+    classes: &HashMap<String, &Stmt>,
+    standings: &TestStandings,
+) -> bool {
+    if let Some(standing) = own_test_standing(node, standings) {
+        return !standing;
+    }
+    inherited_test_standing(node, classes, standings, &HashSet::new()) == Some(false)
+}
+
+/// Whether a class takes a withheld standing from a base
+/// it names, the shaped count's half of the amendment to
+/// PORT35-4. The count reads the withholding a class
+/// inherits beside the withholding that stands on the
+/// class's own name, and a class leaving its own standing
+/// on the name, withheld or standing, takes nothing from
+/// its bases in the count as in the items reading.
+fn class_inherits_withheld(
+    node: &Stmt,
+    classes: &HashMap<String, &Stmt>,
+    standings: &TestStandings,
+) -> bool {
+    if own_test_standing(node, standings).is_some() {
+        return false;
+    }
+    inherited_test_standing(node, classes, standings, &HashSet::new()) == Some(false)
 }
 
 /// Whether a class defines an __init__ of its own.
@@ -574,7 +700,7 @@ fn selectable_test_items_inner(
             }
         } else if is_classdef(node)
             && classes.get(def_name(node)).map(|held| held.id) == Some(node.id)
-            && !standings.withheld_defs.contains(&node.id)
+            && !class_test_withheld(node, &classes, &standings)
             && class_yields_methods(node, &classes, &bindings, settings)
         {
             let exclude_fixtures = !is_testcase_class(node, &classes, &bindings, &HashSet::new());
@@ -663,7 +789,8 @@ fn has_unselected_test_shapes_inner(
         if !is_classdef(stmt) {
             continue;
         }
-        let class_withheld = standings.withheld_defs.contains(&stmt.id);
+        let class_withheld = standings.withheld_defs.contains(&stmt.id)
+            || class_inherits_withheld(stmt, &classes, &standings);
         let mut methods: Vec<(String, bool)> = Vec::new();
         for member in def_body(stmt) {
             if is_funcdef(member) {
