@@ -572,3 +572,53 @@ fn test_a_subclass_restoring_true_in_its_body_over_a_deselected_base_stands_judg
         ]
     );
 }
+
+#[test]
+fn test_a_subclass_of_a_body_deselected_base_restored_from_outside_stands_judged() {
+    let root = scratch("subclass-base-restored");
+    let proj = pair_project(
+        &root,
+        "proj",
+        "from calc import step\n\n\nclass TestBase:\n    __test__ = False\n\n    def test_base(self):\n        assert step(2) == 3\n\n\nclass TestSub(TestBase):\n    def test_sub(self):\n        assert step(2) == 3\n\n\nTestBase.__test__ = True\n",
+    );
+    let analysis = analyse_project(&proj, 20.0, Path::new("python3"))
+        .expect("the analysis answers over the subclass of the restored base");
+    let _ = fs::remove_dir_all(&root);
+    let pairs = verdict_pairs(&analysis, "test_calc.py");
+    assert_eq!(dict_str(&pairs, "status"), "can_fail");
+    assert!(!dict_bool(&pairs, "no_tests"));
+    assert!(!dict_bool(&pairs, "partial_selection"));
+    assert_eq!(
+        dict_str_list(&pairs, "test_functions"),
+        ["TestSub::test_sub", "TestSub::test_base"]
+    );
+    assert_eq!(
+        dict_functions(&pairs),
+        [
+            ("TestSub::test_sub".to_string(), "can_fail".to_string()),
+            ("TestSub::test_base".to_string(), "can_fail".to_string())
+        ]
+    );
+}
+
+#[test]
+fn test_a_live_function_beside_a_deselected_class_family_reads_no_partial_selection() {
+    let root = scratch("mixed-deselected-family");
+    let proj = pair_project(
+        &root,
+        "proj",
+        "from calc import step\n\n\ndef test_step():\n    assert step(2) == 3\n\n\nclass TestBase:\n    __test__ = False\n\n    def test_base(self):\n        assert step(2) == 3\n\n\nclass TestSub(TestBase):\n    def test_sub(self):\n        assert step(2) == 3\n",
+    );
+    let analysis = analyse_project(&proj, 20.0, Path::new("python3"))
+        .expect("the analysis answers over the mixed file");
+    let _ = fs::remove_dir_all(&root);
+    let pairs = verdict_pairs(&analysis, "test_calc.py");
+    assert_eq!(dict_str(&pairs, "status"), "can_fail");
+    assert!(!dict_bool(&pairs, "no_tests"));
+    assert!(!dict_bool(&pairs, "partial_selection"));
+    assert_eq!(dict_str_list(&pairs, "test_functions"), ["test_step"]);
+    assert_eq!(
+        dict_functions(&pairs),
+        [("test_step".to_string(), "can_fail".to_string())]
+    );
+}
