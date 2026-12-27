@@ -389,14 +389,19 @@ fn test_a_hanging_item_reads_inconclusive_under_the_batched_run() {
 fn test_the_batched_mapping_reads_an_uncollected_item_as_failed() {
     // PORT29-6 names the uncollected item among the mapping
     // shapes the pins prove. The item below stands selectable
-    // in the file and the collection does not carry it, its
-    // __test__ standing false, so the whole file run writes
-    // no case for it and the batched mapping reads it failed,
-    // as its per item run reads at exit four. Both readings
-    // probed against pytest 9.1.1 before the pin was written.
-    // The counted item beside it stands as the window's
-    // control, reading can_fail only where the run stood
-    // clean.
+    // in the file and the collection does not carry it, the
+    // project conftest setting it aside as collection closes,
+    // so the whole file run writes no case for it and the
+    // batched mapping reads it failed. The reading stands
+    // probed against pytest 9.1.1. The pin's first vehicle
+    // was the item's own __test__ standing false, and PORT35
+    // retires that vehicle, the selector learning the
+    // attribute and naming no item for a function it
+    // deselects, so the vehicle moves to the conftest hook,
+    // a collection standing the selector does not read, and
+    // the claim of PORT29-6 stands unchanged. The counted
+    // item beside it stands as the window's control, reading
+    // can_fail only where the run stood clean.
     let root = scratch("uncollected");
     let project = root.join("proj");
     write(
@@ -404,8 +409,12 @@ fn test_the_batched_mapping_reads_an_uncollected_item_as_failed() {
         "def add(a, b):\n    return a + b\n",
     );
     write(
+        &project.join("conftest.py"),
+        "def pytest_collection_modifyitems(items):\n    items[:] = [item for item in items if item.name != \"test_uncounted\"]\n",
+    );
+    write(
         &project.join("test_umath.py"),
-        "from umath import add\n\n\ndef test_counted():\n    assert add(2, 3) == 5\n\n\ndef test_uncounted():\n    assert add(2, 3) == 5\n\n\ntest_uncounted.__test__ = False\n",
+        "from umath import add\n\n\ndef test_counted():\n    assert add(2, 3) == 5\n\n\ndef test_uncounted():\n    assert add(2, 3) == 5\n",
     );
     let analysis =
         analyse_project(&project, 20.0, Path::new("python3")).expect("the analysis answers");
