@@ -213,10 +213,10 @@ fn test_the_mixed_file_judges_its_live_function_alone() {
         .expect("the analysis answers over the mixed file");
     let _ = fs::remove_dir_all(&root);
     let pairs = verdict_pairs(&analysis, "test_calc.py");
-    assert_eq!(dict_str(pairs, "status"), "can_fail");
-    assert!(!dict_bool(pairs, "no_tests"));
-    assert!(!dict_bool(pairs, "partial_selection"));
-    assert_eq!(dict_str_list(pairs, "test_functions"), ["test_live"]);
+    assert_eq!(dict_str(&pairs, "status"), "can_fail");
+    assert!(!dict_bool(&pairs, "no_tests"));
+    assert!(!dict_bool(&pairs, "partial_selection"));
+    assert_eq!(dict_str_list(&pairs, "test_functions"), ["test_live"]);
     assert_eq!(
         dict_functions(&pairs),
         [("test_live".to_string(), "can_fail".to_string())]
@@ -235,9 +235,9 @@ fn test_method_assignment_in_a_plain_class_yields_the_standing_method_alone() {
         .expect("the analysis answers over the plain class");
     let _ = fs::remove_dir_all(&root);
     let pairs = verdict_pairs(&analysis, "test_calc.py");
-    assert_eq!(dict_str(pairs, "status"), "can_fail");
-    assert!(!dict_bool(pairs, "partial_selection"));
-    assert_eq!(dict_str_list(pairs, "test_functions"), ["TestSteps::test_step"]);
+    assert_eq!(dict_str(&pairs, "status"), "can_fail");
+    assert!(!dict_bool(&pairs, "partial_selection"));
+    assert_eq!(dict_str_list(&pairs, "test_functions"), ["TestSteps::test_step"]);
     assert_eq!(
         dict_functions(&pairs),
         [("TestSteps::test_step".to_string(), "can_fail".to_string())]
@@ -256,9 +256,9 @@ fn test_method_assignment_in_a_test_case_yields_the_standing_method_alone() {
         .expect("the analysis answers over the test case class");
     let _ = fs::remove_dir_all(&root);
     let pairs = verdict_pairs(&analysis, "test_calc.py");
-    assert_eq!(dict_str(pairs, "status"), "can_fail");
-    assert!(!dict_bool(pairs, "partial_selection"));
-    assert_eq!(dict_str_list(pairs, "test_functions"), ["TestSteps::test_step"]);
+    assert_eq!(dict_str(&pairs, "status"), "can_fail");
+    assert!(!dict_bool(&pairs, "partial_selection"));
+    assert_eq!(dict_str_list(&pairs, "test_functions"), ["TestSteps::test_step"]);
     assert_eq!(
         dict_functions(&pairs),
         [("TestSteps::test_step".to_string(), "can_fail".to_string())]
@@ -292,9 +292,9 @@ fn test_method_assignment_from_the_module_body_withholds_the_method() {
         .expect("the analysis answers over the class named from outside");
     let _ = fs::remove_dir_all(&root);
     let pairs = verdict_pairs(&analysis, "test_calc.py");
-    assert_eq!(dict_str(pairs, "status"), "can_fail");
-    assert!(!dict_bool(pairs, "partial_selection"));
-    assert_eq!(dict_str_list(pairs, "test_functions"), ["TestSteps::test_step"]);
+    assert_eq!(dict_str(&pairs, "status"), "can_fail");
+    assert!(!dict_bool(&pairs, "partial_selection"));
+    assert_eq!(dict_str_list(&pairs, "test_functions"), ["TestSteps::test_step"]);
     assert_eq!(
         dict_functions(&pairs),
         [("TestSteps::test_step".to_string(), "can_fail".to_string())]
@@ -313,9 +313,9 @@ fn test_a_function_redefined_after_its_assignment_stands_judged() {
         .expect("the analysis answers over the redefined function");
     let _ = fs::remove_dir_all(&root);
     let pairs = verdict_pairs(&analysis, "test_calc.py");
-    assert_eq!(dict_str(pairs, "status"), "can_fail");
-    assert!(!dict_bool(pairs, "partial_selection"));
-    assert_eq!(dict_str_list(pairs, "test_functions"), ["test_step"]);
+    assert_eq!(dict_str(&pairs, "status"), "can_fail");
+    assert!(!dict_bool(&pairs, "partial_selection"));
+    assert_eq!(dict_str_list(&pairs, "test_functions"), ["test_step"]);
     assert_eq!(
         dict_functions(&pairs),
         [("test_step".to_string(), "can_fail".to_string())]
@@ -334,9 +334,9 @@ fn test_a_true_assignment_after_a_false_one_restores_the_function() {
         .expect("the analysis answers over the restored function");
     let _ = fs::remove_dir_all(&root);
     let pairs = verdict_pairs(&analysis, "test_calc.py");
-    assert_eq!(dict_str(pairs, "status"), "can_fail");
-    assert!(!dict_bool(pairs, "partial_selection"));
-    assert_eq!(dict_str_list(pairs, "test_functions"), ["test_step"]);
+    assert_eq!(dict_str(&pairs, "status"), "can_fail");
+    assert!(!dict_bool(&pairs, "partial_selection"));
+    assert_eq!(dict_str_list(&pairs, "test_functions"), ["test_step"]);
     assert_eq!(
         dict_functions(&pairs),
         [("test_step".to_string(), "can_fail".to_string())]
@@ -357,9 +357,9 @@ fn test_an_assignment_on_a_name_holding_no_test_leaves_the_test_judged() {
         .expect("the analysis answers over the stranger assignment");
     let _ = fs::remove_dir_all(&root);
     let pairs = verdict_pairs(&analysis, "test_solo.py");
-    assert!(!dict_bool(pairs, "no_tests"));
-    assert!(!dict_bool(pairs, "partial_selection"));
-    assert_eq!(dict_str_list(pairs, "test_functions"), ["test_a"]);
+    assert!(!dict_bool(&pairs, "no_tests"));
+    assert!(!dict_bool(&pairs, "partial_selection"));
+    assert_eq!(dict_str_list(&pairs, "test_functions"), ["test_a"]);
     assert_eq!(
         dict_functions(&pairs),
         [("test_a".to_string(), "no_applicable_mutants".to_string())]
@@ -378,7 +378,7 @@ fn test_the_constant_zero_on_a_function_still_reads_baseline_failed() {
         .expect("the analysis answers over the zero assignment");
     let _ = fs::remove_dir_all(&root);
     let pairs = verdict_pairs(&analysis, "test_calc.py");
-    assert_eq!(dict_str(pairs, "status"), "baseline_failed");
+    assert_eq!(dict_str(&pairs, "status"), "baseline_failed");
     assert_eq!(
         dict_functions(&pairs),
         [("test_step".to_string(), "baseline_failed".to_string())]
@@ -397,7 +397,7 @@ fn test_an_assignment_under_a_conditional_still_reads_baseline_failed() {
         .expect("the analysis answers over the conditional assignment");
     let _ = fs::remove_dir_all(&root);
     let pairs = verdict_pairs(&analysis, "test_calc.py");
-    assert_eq!(dict_str(pairs, "status"), "baseline_failed");
+    assert_eq!(dict_str(&pairs, "status"), "baseline_failed");
     assert_eq!(
         dict_functions(&pairs),
         [("test_step".to_string(), "baseline_failed".to_string())]
@@ -416,7 +416,7 @@ fn test_an_annotated_assignment_still_reads_baseline_failed() {
         .expect("the analysis answers over the annotated assignment");
     let _ = fs::remove_dir_all(&root);
     let pairs = verdict_pairs(&analysis, "test_calc.py");
-    assert_eq!(dict_str(pairs, "status"), "baseline_failed");
+    assert_eq!(dict_str(&pairs, "status"), "baseline_failed");
     assert_eq!(
         dict_functions(&pairs),
         [("test_step".to_string(), "baseline_failed".to_string())]
