@@ -477,3 +477,98 @@ fn test_demo_reports_stay_byte_identical_under_port35() {
     assert_eq!(c2, 0);
     assert_eq!(out_json, expected_json);
 }
+
+#[test]
+fn test_a_module_true_assignment_after_a_false_one_restores_the_file() {
+    let root = scratch("module-restored");
+    let proj = pair_project(
+        &root,
+        "proj",
+        "__test__ = False\n__test__ = True\n\nfrom calc import step\n\n\ndef test_step():\n    assert step(2) == 3\n",
+    );
+    let analysis = analyse_project(&proj, 20.0, Path::new("python3"))
+        .expect("the analysis answers over the restored module");
+    let _ = fs::remove_dir_all(&root);
+    let pairs = verdict_pairs(&analysis, "test_calc.py");
+    assert_eq!(dict_str(&pairs, "status"), "can_fail");
+    assert!(!dict_bool(&pairs, "no_tests"));
+    assert!(!dict_bool(&pairs, "partial_selection"));
+    assert_eq!(dict_str_list(&pairs, "test_functions"), ["test_step"]);
+    assert_eq!(
+        dict_functions(&pairs),
+        [("test_step".to_string(), "can_fail".to_string())]
+    );
+}
+
+#[test]
+fn test_a_module_false_assignment_after_a_true_one_reads_the_file_at_no_tests() {
+    let root = scratch("module-last-false");
+    let proj = pair_project(
+        &root,
+        "proj",
+        "__test__ = True\n__test__ = False\n\nfrom calc import step\n\n\ndef test_step():\n    assert step(2) == 3\n",
+    );
+    let analysis = analyse_project(&proj, 20.0, Path::new("python3"))
+        .expect("the analysis answers over the module whose last word is false");
+    let _ = fs::remove_dir_all(&root);
+    let pairs = verdict_pairs(&analysis, "test_calc.py");
+    assert_no_tests(&pairs);
+}
+
+#[test]
+fn test_a_subclass_of_a_class_withheld_from_outside_yields_no_methods() {
+    let root = scratch("subclass-outside");
+    let proj = pair_project(
+        &root,
+        "proj",
+        "from calc import step\n\n\nclass TestBase:\n    def test_base(self):\n        assert step(2) == 3\n\n\nclass TestSub(TestBase):\n    def test_sub(self):\n        assert step(2) == 3\n\n\nTestBase.__test__ = False\n",
+    );
+    let analysis = analyse_project(&proj, 20.0, Path::new("python3"))
+        .expect("the analysis answers over the subclass of the withheld class");
+    let _ = fs::remove_dir_all(&root);
+    let pairs = verdict_pairs(&analysis, "test_calc.py");
+    assert_no_tests(&pairs);
+}
+
+#[test]
+fn test_a_subclass_of_a_body_deselected_class_yields_no_methods() {
+    let root = scratch("subclass-body");
+    let proj = pair_project(
+        &root,
+        "proj",
+        "from calc import step\n\n\nclass TestBase:\n    __test__ = False\n\n    def test_base(self):\n        assert step(2) == 3\n\n\nclass TestSub(TestBase):\n    def test_sub(self):\n        assert step(2) == 3\n",
+    );
+    let analysis = analyse_project(&proj, 20.0, Path::new("python3"))
+        .expect("the analysis answers over the subclass of the deselected class");
+    let _ = fs::remove_dir_all(&root);
+    let pairs = verdict_pairs(&analysis, "test_calc.py");
+    assert_no_tests(&pairs);
+}
+
+#[test]
+fn test_a_subclass_restoring_true_in_its_body_over_a_deselected_base_stands_judged() {
+    let root = scratch("subclass-restored");
+    let proj = pair_project(
+        &root,
+        "proj",
+        "from calc import step\n\n\nclass TestBase:\n    __test__ = False\n\n    def test_base(self):\n        assert step(2) == 3\n\n\nclass TestSub(TestBase):\n    __test__ = True\n\n    def test_sub(self):\n        assert step(2) == 3\n",
+    );
+    let analysis = analyse_project(&proj, 20.0, Path::new("python3"))
+        .expect("the analysis answers over the restoring subclass");
+    let _ = fs::remove_dir_all(&root);
+    let pairs = verdict_pairs(&analysis, "test_calc.py");
+    assert_eq!(dict_str(&pairs, "status"), "can_fail");
+    assert!(!dict_bool(&pairs, "no_tests"));
+    assert!(!dict_bool(&pairs, "partial_selection"));
+    assert_eq!(
+        dict_str_list(&pairs, "test_functions"),
+        ["TestSub::test_sub", "TestSub::test_base"]
+    );
+    assert_eq!(
+        dict_functions(&pairs),
+        [
+            ("TestSub::test_sub".to_string(), "can_fail".to_string()),
+            ("TestSub::test_base".to_string(), "can_fail".to_string())
+        ]
+    );
+}
