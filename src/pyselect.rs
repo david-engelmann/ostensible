@@ -495,9 +495,7 @@ fn inherited_test_standing(
                 if let Some(standing) = own_test_standing(local, standings) {
                     return Some(standing);
                 }
-                if let Some(standing) =
-                    inherited_test_standing(local, classes, standings, &seen)
-                {
+                if let Some(standing) = inherited_test_standing(local, classes, standings, &seen) {
                     return Some(standing);
                 }
             }
