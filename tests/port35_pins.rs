@@ -137,10 +137,7 @@ fn dict_functions(pairs: &[(String, JsonValue)]) -> Vec<(String, String)> {
                         let JsonValue::Object(fields) = item else {
                             panic!("a function verdict stands as an object");
                         };
-                        (
-                            dict_str(fields, "name"),
-                            dict_str(fields, "status"),
-                        )
+                        (dict_str(fields, "name"), dict_str(fields, "status"))
                     })
                     .collect();
             }
@@ -237,7 +234,10 @@ fn test_method_assignment_in_a_plain_class_yields_the_standing_method_alone() {
     let pairs = verdict_pairs(&analysis, "test_calc.py");
     assert_eq!(dict_str(&pairs, "status"), "can_fail");
     assert!(!dict_bool(&pairs, "partial_selection"));
-    assert_eq!(dict_str_list(&pairs, "test_functions"), ["TestSteps::test_step"]);
+    assert_eq!(
+        dict_str_list(&pairs, "test_functions"),
+        ["TestSteps::test_step"]
+    );
     assert_eq!(
         dict_functions(&pairs),
         [("TestSteps::test_step".to_string(), "can_fail".to_string())]
@@ -258,7 +258,10 @@ fn test_method_assignment_in_a_test_case_yields_the_standing_method_alone() {
     let pairs = verdict_pairs(&analysis, "test_calc.py");
     assert_eq!(dict_str(&pairs, "status"), "can_fail");
     assert!(!dict_bool(&pairs, "partial_selection"));
-    assert_eq!(dict_str_list(&pairs, "test_functions"), ["TestSteps::test_step"]);
+    assert_eq!(
+        dict_str_list(&pairs, "test_functions"),
+        ["TestSteps::test_step"]
+    );
     assert_eq!(
         dict_functions(&pairs),
         [("TestSteps::test_step".to_string(), "can_fail".to_string())]
@@ -294,7 +297,10 @@ fn test_method_assignment_from_the_module_body_withholds_the_method() {
     let pairs = verdict_pairs(&analysis, "test_calc.py");
     assert_eq!(dict_str(&pairs, "status"), "can_fail");
     assert!(!dict_bool(&pairs, "partial_selection"));
-    assert_eq!(dict_str_list(&pairs, "test_functions"), ["TestSteps::test_step"]);
+    assert_eq!(
+        dict_str_list(&pairs, "test_functions"),
+        ["TestSteps::test_step"]
+    );
     assert_eq!(
         dict_functions(&pairs),
         [("TestSteps::test_step".to_string(), "can_fail".to_string())]

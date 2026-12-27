@@ -321,7 +321,10 @@ fn test_standings(tree: &Module, classes: &HashMap<String, &Stmt>) -> TestStandi
                                         }
                                     }
                                 }
-                                ExprKind::Attribute { value: base, attr: method } => {
+                                ExprKind::Attribute {
+                                    value: base,
+                                    attr: method,
+                                } => {
                                     if let ExprKind::Name(class_name) = &base.kind {
                                         if let Some((true, def)) = bindings.get(class_name) {
                                             let nodes =
