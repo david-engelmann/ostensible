@@ -449,23 +449,29 @@ fn all_body_withheld_methods(tree: &Module) -> HashSet<usize> {
 /// __test__ name, where they leave one, read under the
 /// amendment to PORT35-4. An assignment of the constant
 /// False standing on the class's name from outside its
-/// body withholds the class, and the class body's own
-/// assignment of the constant False withholds it beside
-/// that standing, as PORT7-9 reads it. An assignment of
-/// the constant True standing on the class's name from
-/// outside its body, or the class body's own assignment
-/// of the constant True, leaves the class standing. A
-/// class whose statements leave no standing on the name
-/// reads as neither, and the walk reads the standing the
-/// last assignment on the name leaves.
+/// body withholds the class. An assignment of the
+/// constant True standing on the class's name from
+/// outside its body restores the class, and the restore
+/// outranks the class body's own assignment of the
+/// constant False, as the attribute on the class object
+/// ends at the value the later assignment leaves. The
+/// class body's own assignment of the constant False
+/// withholds the class beside those standings, as
+/// PORT7-9 reads it, and its own assignment of the
+/// constant True leaves it standing. A class whose
+/// statements leave no standing on the name reads as
+/// neither.
 fn own_test_standing(node: &Stmt, standings: &TestStandings) -> Option<bool> {
     if standings.withheld_defs.contains(&node.id) {
         return Some(false);
     }
+    if standings.restored_defs.contains(&node.id) {
+        return Some(true);
+    }
     if sets_test_false(node) {
         return Some(false);
     }
-    if standings.restored_defs.contains(&node.id) || sets_test_true(node) {
+    if sets_test_true(node) {
         return Some(true);
     }
     None
@@ -509,7 +515,10 @@ fn inherited_test_standing(
 /// attribute on the class object under the amendment to
 /// PORT35-4. The class's own standing carries it where
 /// the class leaves one, and the standing a base carries
-/// reaches it where it leaves none.
+/// reaches it where it leaves none. The items reading
+/// and the shaped count read this one withholding, so a
+/// class the standing withholds yields no methods and
+/// counts no shapes.
 fn class_test_withheld(
     node: &Stmt,
     classes: &HashMap<String, &Stmt>,
@@ -517,24 +526,6 @@ fn class_test_withheld(
 ) -> bool {
     if let Some(standing) = own_test_standing(node, standings) {
         return !standing;
-    }
-    inherited_test_standing(node, classes, standings, &HashSet::new()) == Some(false)
-}
-
-/// Whether a class takes a withheld standing from a base
-/// it names, the shaped count's half of the amendment to
-/// PORT35-4. The count reads the withholding a class
-/// inherits beside the withholding that stands on the
-/// class's own name, and a class leaving its own standing
-/// on the name, withheld or standing, takes nothing from
-/// its bases in the count as in the items reading.
-fn class_inherits_withheld(
-    node: &Stmt,
-    classes: &HashMap<String, &Stmt>,
-    standings: &TestStandings,
-) -> bool {
-    if own_test_standing(node, standings).is_some() {
-        return false;
     }
     inherited_test_standing(node, classes, standings, &HashSet::new()) == Some(false)
 }
@@ -787,8 +778,7 @@ fn has_unselected_test_shapes_inner(
         if !is_classdef(stmt) {
             continue;
         }
-        let class_withheld = standings.withheld_defs.contains(&stmt.id)
-            || class_inherits_withheld(stmt, &classes, &standings);
+        let class_withheld = class_test_withheld(stmt, &classes, &standings);
         let mut methods: Vec<(String, bool)> = Vec::new();
         for member in def_body(stmt) {
             if is_funcdef(member) {
