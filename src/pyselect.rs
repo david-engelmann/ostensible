@@ -245,6 +245,173 @@ fn sets_test_false(node: &Stmt) -> bool {
     false
 }
 
+/// The constant boolean an expression spells, where it
+/// spells one.
+fn bool_constant(expr: &Expr) -> Option<bool> {
+    match &expr.kind {
+        ExprKind::Constant(ConstVal::Bool(value)) => Some(*value),
+        _ => None,
+    }
+}
+
+/// The __test__ standings of PORT35 read over one module.
+/// The module field states the module standing of
+/// PORT35-1. The withheld definitions hold the statement
+/// identifiers of the function and class definitions the
+/// standings of PORT35-2 and PORT35-4 withhold, and the
+/// withheld methods hold the statement identifiers of the
+/// method definitions PORT35-4 withholds from outside a
+/// class body.
+struct TestStandings {
+    module: bool,
+    withheld_defs: HashSet<usize>,
+    withheld_methods: HashSet<usize>,
+}
+
+/// Read the module body's __test__ assignments in source
+/// order, in the standing manner of the module readings.
+/// An assignment lands on the definition its name stands
+/// for where the assignment stands, a later assignment of
+/// the constant True to the same attribute restores what
+/// an assignment of the constant False withheld, and a
+/// redefinition of a name stands clear of every assignment
+/// that landed on the definition it replaces, the new
+/// definition's own identifier standing in no set. An
+/// assignment on a name the body does not define stands
+/// unread, and an assignment standing under a conditional
+/// or carrying an annotation never reaches this reading,
+/// the walk reading the body's direct statements alone.
+fn test_standings(tree: &Module, classes: &HashMap<String, &Stmt>) -> TestStandings {
+    let mut standings = TestStandings {
+        module: false,
+        withheld_defs: HashSet::new(),
+        withheld_methods: HashSet::new(),
+    };
+    // The binding a module level name stands for where the
+    // walk stands, the flag stating whether the binding is
+    // a class.
+    let mut bindings: HashMap<String, (bool, &Stmt)> = HashMap::new();
+    for node in &tree.body {
+        match &node.kind {
+            StmtKind::FuncDef { name, .. } => {
+                bindings.insert(name.clone(), (false, node));
+            }
+            StmtKind::ClassDef { name, .. } => {
+                bindings.insert(name.clone(), (true, node));
+            }
+            StmtKind::Assign { targets, value } => {
+                let Some(flag) = bool_constant(value) else {
+                    continue;
+                };
+                for target in targets {
+                    match &target.kind {
+                        ExprKind::Name(name) if name == "__test__" => {
+                            if !flag {
+                                standings.module = true;
+                            }
+                        }
+                        ExprKind::Attribute { value: inner, attr } if attr == "__test__" => {
+                            match &inner.kind {
+                                ExprKind::Name(name) => {
+                                    if let Some((_, def)) = bindings.get(name) {
+                                        if flag {
+                                            standings.withheld_defs.remove(&def.id);
+                                        } else {
+                                            standings.withheld_defs.insert(def.id);
+                                        }
+                                    }
+                                }
+                                ExprKind::Attribute { value: base, attr: method } => {
+                                    if let ExprKind::Name(class_name) = &base.kind {
+                                        if let Some((true, def)) = bindings.get(class_name) {
+                                            let nodes =
+                                                test_method_nodes(def, classes, &HashSet::new());
+                                            if let Some((_, method_def)) =
+                                                nodes.iter().find(|(held, _)| held == method)
+                                            {
+                                                if flag {
+                                                    standings
+                                                        .withheld_methods
+                                                        .remove(&method_def.id);
+                                                } else {
+                                                    standings
+                                                        .withheld_methods
+                                                        .insert(method_def.id);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    standings
+}
+
+/// The method definitions one class body withholds under
+/// PORT35-3, read in the body's own source order on the
+/// discipline of PORT35-2. An assignment lands on the
+/// method definition its name stands for in the body where
+/// the assignment stands, so an assignment on a name the
+/// body does not define, the shape of an inherited method
+/// named in a subclass body, stands unread.
+fn body_withheld_methods(body: &[Stmt]) -> HashSet<usize> {
+    let mut current: HashMap<String, &Stmt> = HashMap::new();
+    let mut withheld: HashSet<usize> = HashSet::new();
+    for member in body {
+        match &member.kind {
+            StmtKind::FuncDef { name, .. } => {
+                current.insert(name.clone(), member);
+            }
+            StmtKind::Assign { targets, value } => {
+                let Some(flag) = bool_constant(value) else {
+                    continue;
+                };
+                for target in targets {
+                    if let ExprKind::Attribute { value: inner, attr } = &target.kind {
+                        if attr == "__test__" {
+                            if let ExprKind::Name(name) = &inner.kind {
+                                if let Some(def) = current.get(name) {
+                                    if flag {
+                                        withheld.remove(&def.id);
+                                    } else {
+                                        withheld.insert(def.id);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    withheld
+}
+
+/// The method definitions every class body in the module
+/// withholds under PORT35-3, gathered over the walk the
+/// shaped count reads. A definition stands in exactly one
+/// body, so the union over bodies reads each definition's
+/// own standing exactly.
+fn all_body_withheld_methods(tree: &Module) -> HashSet<usize> {
+    let mut withheld: HashSet<usize> = HashSet::new();
+    for node in crate::pywalk::walk(tree) {
+        let Some(stmt) = node.as_stmt() else { continue };
+        if is_classdef(stmt) {
+            withheld.extend(body_withheld_methods(def_body(stmt)));
+        }
+    }
+    withheld
+}
+
 /// Whether a class defines an __init__ of its own.
 fn defines_init(node: &Stmt) -> bool {
     def_body(node)
@@ -380,6 +547,11 @@ fn selectable_test_items_inner(
         }
     }
     selector_chain_guard(&classes, &bindings, settings)?;
+    let standings = test_standings(&tree, &classes);
+    if standings.module {
+        return Ok(Vec::new());
+    }
+    let body_withheld = all_body_withheld_methods(&tree);
     let mut items: Vec<String> = Vec::new();
     let mut seen_functions: HashSet<String> = HashSet::new();
     for node in &tree.body {
@@ -392,16 +564,26 @@ fn selectable_test_items_inner(
             let bound = functions[name];
             if function_name_matches(name, settings)
                 && !is_fixture_definition(def_decorators(bound))
+                && !standings.withheld_defs.contains(&bound.id)
                 && !items.iter().any(|item| item == name)
             {
                 items.push(name.to_string());
             }
         } else if is_classdef(node)
             && classes.get(def_name(node)).map(|held| held.id) == Some(node.id)
+            && !standings.withheld_defs.contains(&node.id)
             && class_yields_methods(node, &classes, &bindings, settings)
         {
             let exclude_fixtures = !is_testcase_class(node, &classes, &bindings, &HashSet::new());
+            let nodes = test_method_nodes(node, &classes, &HashSet::new());
             for name in test_method_names(node, &classes, settings, exclude_fixtures) {
+                if let Some((_, member)) = nodes.iter().find(|(held, _)| *held == name) {
+                    if body_withheld.contains(&member.id)
+                        || standings.withheld_methods.contains(&member.id)
+                    {
+                        continue;
+                    }
+                }
                 let selector = format!("{}::{}", def_name(node), name);
                 if !items.contains(&selector) {
                     items.push(selector);
@@ -446,12 +628,24 @@ fn has_unselected_test_shapes_inner(
     if module_has_fixture_class(&tree) {
         return Ok(false);
     }
+    let mut classes: HashMap<String, &Stmt> = HashMap::new();
+    for node in &tree.body {
+        if is_classdef(node) {
+            classes.insert(def_name(node).to_string(), node);
+        }
+    }
+    let standings = test_standings(&tree, &classes);
+    if standings.module {
+        return Ok(false);
+    }
+    let body_withheld = all_body_withheld_methods(&tree);
     let mut shaped: usize = 0;
     let mut top_level: Vec<(String, bool)> = Vec::new();
     for node in &tree.body {
         if is_funcdef(node) {
             let counts = !is_fixture_definition(def_decorators(node))
-                && shaped_name(def_name(node), settings);
+                && shaped_name(def_name(node), settings)
+                && !standings.withheld_defs.contains(&node.id);
             let name = def_name(node).to_string();
             if let Some(entry) = top_level.iter_mut().find(|(held, _)| *held == name) {
                 entry.1 = counts;
@@ -466,11 +660,15 @@ fn has_unselected_test_shapes_inner(
         if !is_classdef(stmt) {
             continue;
         }
+        let class_withheld = standings.withheld_defs.contains(&stmt.id);
         let mut methods: Vec<(String, bool)> = Vec::new();
         for member in def_body(stmt) {
             if is_funcdef(member) {
                 let counts = !is_fixture_definition(def_decorators(member))
-                    && shaped_name(def_name(member), settings);
+                    && shaped_name(def_name(member), settings)
+                    && !class_withheld
+                    && !body_withheld.contains(&member.id)
+                    && !standings.withheld_methods.contains(&member.id);
                 let name = def_name(member).to_string();
                 if let Some(entry) = methods.iter_mut().find(|(held, _)| *held == name) {
                     entry.1 = counts;
