@@ -6,7 +6,9 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use ostensible::completions;
-use ostensible::model::{Analysis, FileVerdict, FunctionVerdict, Mutant, MutantOutcome, StaticFinding};
+use ostensible::model::{
+    Analysis, FileVerdict, FunctionVerdict, Mutant, MutantOutcome, StaticFinding,
+};
 use ostensible::pyparse::parse_module;
 use ostensible::pyscan::scan_source;
 use ostensible::report::to_sarif;
@@ -42,7 +44,11 @@ fn port37_1_static_only_skips_pytest_and_matches_across_jobs() {
         "def test_b():\n    assert 'always'\n",
     )
     .unwrap();
-    std::fs::write(root.join("test_clean.py"), "def test_c(x):\n    assert x == 1\n").unwrap();
+    std::fs::write(
+        root.join("test_clean.py"),
+        "def test_c(x):\n    assert x == 1\n",
+    )
+    .unwrap();
 
     let out1 = Command::new(bin())
         .args([
@@ -56,7 +62,12 @@ fn port37_1_static_only_skips_pytest_and_matches_across_jobs() {
         .arg(&root)
         .output()
         .unwrap();
-    assert_eq!(out1.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&out1.stderr));
+    assert_eq!(
+        out1.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out1.stderr)
+    );
     let json1 = String::from_utf8(out1.stdout).unwrap();
 
     let out4 = Command::new(bin())
@@ -74,7 +85,10 @@ fn port37_1_static_only_skips_pytest_and_matches_across_jobs() {
         .unwrap();
     assert_eq!(out4.status.code(), Some(0));
     let json4 = String::from_utf8(out4.stdout).unwrap();
-    assert_eq!(json1, json4, "jobs=1 and jobs=4 must produce identical JSON");
+    assert_eq!(
+        json1, json4,
+        "jobs=1 and jobs=4 must produce identical JSON"
+    );
 
     assert!(json1.contains("\"schema\": \"ostensible-report/3\""));
     assert!(json1.contains("\"verdicts\": []"));
@@ -98,8 +112,16 @@ fn port37_1_static_only_skips_pytest_and_matches_across_jobs() {
 #[test]
 fn port37_1_static_only_file_and_check_exit_codes() {
     let root = temp_dir("static-check");
-    std::fs::write(root.join("test_clean.py"), "def test_ok(val):\n    assert val == 2\n").unwrap();
-    std::fs::write(root.join("test_bad.py"), "def test_bad():\n    assert True\n").unwrap();
+    std::fs::write(
+        root.join("test_clean.py"),
+        "def test_ok(val):\n    assert val == 2\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("test_bad.py"),
+        "def test_bad():\n    assert True\n",
+    )
+    .unwrap();
 
     let clean = Command::new(bin())
         .args([
@@ -136,8 +158,16 @@ fn port37_1_static_only_file_and_check_exit_codes() {
 fn port37_1_static_only_deduplicates_skipped_conftest() {
     let root = temp_dir("static-conftest");
     std::fs::write(root.join("conftest.py"), [0xffu8, 0xfeu8, b'\n']).unwrap();
-    std::fs::write(root.join("test_one.py"), "def test_1(x):\n    assert x == 1\n").unwrap();
-    std::fs::write(root.join("test_two.py"), "def test_2(x):\n    assert x == 2\n").unwrap();
+    std::fs::write(
+        root.join("test_one.py"),
+        "def test_1(x):\n    assert x == 1\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("test_two.py"),
+        "def test_2(x):\n    assert x == 2\n",
+    )
+    .unwrap();
 
     let out = Command::new(bin())
         .args([
@@ -164,7 +194,11 @@ fn port37_1_static_only_deduplicates_skipped_conftest() {
 #[test]
 fn port37_2_format_selector_precedence_and_refusal() {
     let root = temp_dir("format-flag");
-    std::fs::write(root.join("test_one.py"), "def test_1():\n    assert (1, 2)\n").unwrap();
+    std::fs::write(
+        root.join("test_one.py"),
+        "def test_1():\n    assert (1, 2)\n",
+    )
+    .unwrap();
 
     let json_alias = Command::new(bin())
         .args(["--static-only", "--json"])
@@ -295,7 +329,10 @@ fn port37_2_sarif_includes_decorative_candidates_and_all_rules() {
 fn port37_2_completions_cover_static_only_and_format() {
     for shell in ["bash", "zsh", "fish", "powershell"] {
         let script = completions::script(shell).unwrap();
-        assert!(script.contains("static-only"), "{shell} missing static-only");
+        assert!(
+            script.contains("static-only"),
+            "{shell} missing static-only"
+        );
         assert!(script.contains("format"), "{shell} missing format");
         assert!(script.contains("sarif"), "{shell} missing sarif");
     }
