@@ -1627,7 +1627,7 @@ fn scan_source_inner(
 
     for node in walk(&tree) {
         let Some(stmt) = node.as_stmt() else { continue };
-        let StmtKind::Assert { test, .. } = &stmt.kind else {
+        let StmtKind::Assert { test, msg } = &stmt.kind else {
             continue;
         };
         if !in_test_function(node) {
@@ -1639,6 +1639,40 @@ fn scan_source_inner(
                 path: path.to_string(),
                 line: stmt.pos.line as i64,
                 detail: "assertion on the constant true value".to_string(),
+            });
+            continue;
+        }
+        if msg.is_none() {
+            if let ExprKind::Tuple { elts } = &test.kind {
+                if !elts.is_empty() {
+                    findings.push(StaticFinding {
+                        kind: "tuple_assert".to_string(),
+                        path: path.to_string(),
+                        line: stmt.pos.line as i64,
+                        detail: "assertion on a non-empty tuple is always true".to_string(),
+                    });
+                    continue;
+                }
+            }
+        }
+        let always_truthy = match &test.kind {
+            ExprKind::Constant(ConstVal::Str(text)) => !text.is_empty(),
+            ExprKind::Constant(ConstVal::Bytes(bytes)) => !bytes.is_empty(),
+            ExprKind::Constant(ConstVal::Int(dec)) => dec != "0",
+            ExprKind::Constant(ConstVal::Float(val)) => *val != 0.0,
+            ExprKind::Constant(ConstVal::Complex(re, im)) => *re != 0.0 || *im != 0.0,
+            ExprKind::Constant(ConstVal::Ellipsis) => true,
+            ExprKind::List { elts } | ExprKind::Set { elts } => !elts.is_empty(),
+            ExprKind::Dict { keys, .. } => !keys.is_empty(),
+            _ => false,
+        };
+        if always_truthy {
+            findings.push(StaticFinding {
+                kind: "always_truthy_assert".to_string(),
+                path: path.to_string(),
+                line: stmt.pos.line as i64,
+                detail: "assertion on a non-empty constant or container literal is always true"
+                    .to_string(),
             });
             continue;
         }

@@ -2,12 +2,250 @@
 //! report module. Both renderings match the Python renderings
 //! byte for byte on every recorded case.
 
-use crate::jsonvalue::dumps_sorted_indented;
+use crate::jsonvalue::{dumps_sorted_indented, JsonValue};
 use crate::model::{Analysis, FileVerdict, FunctionVerdict, MutantOutcome};
 
 /// Render the analysis as a JSON string.
 pub fn to_json(analysis: &Analysis) -> String {
     dumps_sorted_indented(&analysis.to_dict())
+}
+
+const SARIF_SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
+const REPO_URL: &str = "https://github.com/david-engelmann/ostensible";
+
+fn sarif_rule(id: &str, name: &str, short_desc: &str, full_desc: &str) -> JsonValue {
+    JsonValue::Object(vec![
+        ("id".to_string(), JsonValue::Str(id.to_string())),
+        ("name".to_string(), JsonValue::Str(name.to_string())),
+        (
+            "shortDescription".to_string(),
+            JsonValue::Object(vec![(
+                "text".to_string(),
+                JsonValue::Str(short_desc.to_string()),
+            )]),
+        ),
+        (
+            "fullDescription".to_string(),
+            JsonValue::Object(vec![(
+                "text".to_string(),
+                JsonValue::Str(full_desc.to_string()),
+            )]),
+        ),
+        (
+            "defaultConfiguration".to_string(),
+            JsonValue::Object(vec![(
+                "level".to_string(),
+                JsonValue::Str("warning".to_string()),
+            )]),
+        ),
+        ("helpUri".to_string(), JsonValue::Str(REPO_URL.to_string())),
+    ])
+}
+
+/// Render the analysis as a deterministic SARIF 2.1.0 document.
+pub fn to_sarif(analysis: &Analysis) -> String {
+    let rules = vec![
+        sarif_rule(
+            "mock_return_value",
+            "MockReturnValue",
+            "Assertion checks a mock against its configured return value",
+            "A test asserts that a mock returns or exposes the exact literal value configured on that mock in the test, a helper, or a conftest fixture.",
+        ),
+        sarif_rule(
+            "self_comparison",
+            "SelfComparison",
+            "Assertion compares an expression with itself",
+            "A test compares the exact same expression on both sides of an equality check, so the assertion passes regardless of the value computed.",
+        ),
+        sarif_rule(
+            "constant_assert",
+            "ConstantAssert",
+            "Assertion checks a constant truth value",
+            "A test asserts a constant true, false, or none condition that cannot react to changes in the code under test.",
+        ),
+        sarif_rule(
+            "tuple_assert",
+            "TupleAssert",
+            "Assertion checks a non-empty tuple",
+            "A test asserts a non-empty tuple literal with no assertion message separator, which always evaluates true in Python.",
+        ),
+        sarif_rule(
+            "always_truthy_assert",
+            "AlwaysTruthyAssert",
+            "Assertion checks a non-empty constant or container literal",
+            "A test asserts a non-empty string, bytes, non-zero numeric literal, ellipsis, or non-empty list, set, or dict literal, which always evaluates true in Python.",
+        ),
+        sarif_rule(
+            "decorative_candidate",
+            "DecorativeCandidate",
+            "Test stayed green under every applicable mutant",
+            "Every mutant applied by the fixed four-operator mutation panel survived against this passing test.",
+        ),
+    ];
+
+    let mut results: Vec<JsonValue> = Vec::new();
+    for finding in &analysis.static_findings {
+        results.push(JsonValue::Object(vec![
+            (
+                "ruleId".to_string(),
+                JsonValue::Str(finding.kind.clone()),
+            ),
+            ("level".to_string(), JsonValue::Str("warning".to_string())),
+            (
+                "message".to_string(),
+                JsonValue::Object(vec![(
+                    "text".to_string(),
+                    JsonValue::Str(finding.detail.clone()),
+                )]),
+            ),
+            (
+                "locations".to_string(),
+                JsonValue::List(vec![JsonValue::Object(vec![(
+                    "physicalLocation".to_string(),
+                    JsonValue::Object(vec![
+                        (
+                            "artifactLocation".to_string(),
+                            JsonValue::Object(vec![(
+                                "uri".to_string(),
+                                JsonValue::Str(finding.path.clone()),
+                            )]),
+                        ),
+                        (
+                            "region".to_string(),
+                            JsonValue::Object(vec![(
+                                "startLine".to_string(),
+                                JsonValue::Int(finding.line.max(1)),
+                            )]),
+                        ),
+                    ]),
+                )])]),
+            ),
+        ]));
+    }
+    for verdict in &analysis.verdicts {
+        if verdict.whole_file {
+            if verdict.status() == "decorative_candidate" {
+                let count = verdict.survivors().len();
+                results.push(JsonValue::Object(vec![
+                    (
+                        "ruleId".to_string(),
+                        JsonValue::Str("decorative_candidate".to_string()),
+                    ),
+                    ("level".to_string(), JsonValue::Str("warning".to_string())),
+                    (
+                        "message".to_string(),
+                        JsonValue::Object(vec![(
+                            "text".to_string(),
+                            JsonValue::Str(format!(
+                                "decorative candidate - {} stayed green under all {} mutants in the fixed panel",
+                                verdict.path, count
+                            )),
+                        )]),
+                    ),
+                    (
+                        "locations".to_string(),
+                        JsonValue::List(vec![JsonValue::Object(vec![(
+                            "physicalLocation".to_string(),
+                            JsonValue::Object(vec![
+                                (
+                                    "artifactLocation".to_string(),
+                                    JsonValue::Object(vec![(
+                                        "uri".to_string(),
+                                        JsonValue::Str(verdict.path.clone()),
+                                    )]),
+                                ),
+                                (
+                                    "region".to_string(),
+                                    JsonValue::Object(vec![(
+                                        "startLine".to_string(),
+                                        JsonValue::Int(1),
+                                    )]),
+                                ),
+                            ]),
+                        )])]),
+                    ),
+                ]));
+            }
+            continue;
+        }
+        for function in &verdict.functions {
+            if function.status() == "decorative_candidate" {
+                let count = function.survivors().len();
+                results.push(JsonValue::Object(vec![
+                    (
+                        "ruleId".to_string(),
+                        JsonValue::Str("decorative_candidate".to_string()),
+                    ),
+                    ("level".to_string(), JsonValue::Str("warning".to_string())),
+                    (
+                        "message".to_string(),
+                        JsonValue::Object(vec![(
+                            "text".to_string(),
+                            JsonValue::Str(format!(
+                                "decorative candidate - {}::{} stayed green under all {} mutants in the fixed panel",
+                                verdict.path, function.name, count
+                            )),
+                        )]),
+                    ),
+                    (
+                        "locations".to_string(),
+                        JsonValue::List(vec![JsonValue::Object(vec![(
+                            "physicalLocation".to_string(),
+                            JsonValue::Object(vec![
+                                (
+                                    "artifactLocation".to_string(),
+                                    JsonValue::Object(vec![(
+                                        "uri".to_string(),
+                                        JsonValue::Str(verdict.path.clone()),
+                                    )]),
+                                ),
+                                (
+                                    "region".to_string(),
+                                    JsonValue::Object(vec![(
+                                        "startLine".to_string(),
+                                        JsonValue::Int(1),
+                                    )]),
+                                ),
+                            ]),
+                        )])]),
+                    ),
+                ]));
+            }
+        }
+    }
+
+    let doc = JsonValue::Object(vec![
+        (
+            "$schema".to_string(),
+            JsonValue::Str(SARIF_SCHEMA.to_string()),
+        ),
+        ("version".to_string(), JsonValue::Str("2.1.0".to_string())),
+        (
+            "runs".to_string(),
+            JsonValue::List(vec![JsonValue::Object(vec![
+                (
+                    "tool".to_string(),
+                    JsonValue::Object(vec![(
+                        "driver".to_string(),
+                        JsonValue::Object(vec![
+                            ("name".to_string(), JsonValue::Str("ostensible".to_string())),
+                            (
+                                "version".to_string(),
+                                JsonValue::Str(env!("CARGO_PKG_VERSION").to_string()),
+                            ),
+                            (
+                                "informationUri".to_string(),
+                                JsonValue::Str(REPO_URL.to_string()),
+                            ),
+                            ("rules".to_string(), JsonValue::List(rules)),
+                        ]),
+                    )]),
+                ),
+                ("results".to_string(), JsonValue::List(results)),
+            ])]),
+        ),
+    ]);
+    dumps_sorted_indented(&doc)
 }
 
 fn mutant_lines(outcomes: &[&MutantOutcome], indent: &str, lines: &mut Vec<String>) {
@@ -101,10 +339,22 @@ fn verdict_lines(verdict: &FileVerdict, lines: &mut Vec<String>) {
 
 /// Render the analysis as a human readable text report.
 pub fn to_text(analysis: &Analysis) -> String {
+    to_text_inner(analysis, false)
+}
+
+/// Render a static-only analysis as a human readable text report.
+pub fn to_text_static_only(analysis: &Analysis) -> String {
+    to_text_inner(analysis, true)
+}
+
+fn to_text_inner(analysis: &Analysis, static_only: bool) -> String {
     let mut lines: Vec<String> = Vec::new();
     lines.push("ostensible report".to_string());
     lines.push(format!("project - {}", analysis.project));
     lines.push("schema - ostensible-report/3".to_string());
+    if static_only {
+        lines.push("mode - static only".to_string());
+    }
     if !analysis.collection_settings.is_empty() {
         let parts: Vec<String> = analysis
             .collection_settings
@@ -152,7 +402,9 @@ pub fn to_text(analysis: &Analysis) -> String {
     }
     lines.push(String::new());
     lines.push("test file verdicts".to_string());
-    if analysis.verdicts.is_empty() {
+    if static_only && analysis.verdicts.is_empty() {
+        lines.push("skipped in static-only mode".to_string());
+    } else if analysis.verdicts.is_empty() {
         lines.push("no test files found".to_string());
     }
     for verdict in &analysis.verdicts {

@@ -29,6 +29,8 @@ pub fn info_json() -> String {
                 JsonValue::Str("mock_return_value".to_string()),
                 JsonValue::Str("self_comparison".to_string()),
                 JsonValue::Str("constant_assert".to_string()),
+                JsonValue::Str("tuple_assert".to_string()),
+                JsonValue::Str("always_truthy_assert".to_string()),
             ]),
         ),
     ]))
@@ -72,11 +74,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn info_reports_four_operators_and_three_patterns() {
+    fn info_reports_four_operators_and_five_patterns() {
         let json = info_json();
         assert!(json.contains("\"ostensible-report/3\""));
         assert!(json.contains("\"return_none\""));
         assert!(json.contains("\"mock_return_value\""));
+        assert!(json.contains("\"tuple_assert\""));
+        assert!(json.contains("\"always_truthy_assert\""));
     }
 
     #[test]

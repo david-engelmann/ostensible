@@ -45,9 +45,13 @@ _ostensible() {
             while IFS= read -r line; do COMPREPLY+=("${eq_prefix}${line}"); done < <(compgen -W "bash zsh fish powershell" -- "$cur")
             return 0
             ;;
+        --format)
+            while IFS= read -r line; do COMPREPLY+=("${eq_prefix}${line}"); done < <(compgen -W "text json sarif" -- "$cur")
+            return 0
+            ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--help --json --timeout --budget --python --changed --file --pytest-arg --check --version --jobs --completions" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--help --json --format --static-only --timeout --budget --python --changed --file --pytest-arg --check --version --jobs --completions" -- "$cur") )
         return 0
     fi
     while IFS= read -r line; do COMPREPLY+=("$line"); done < <(compgen -d -- "$cur")
@@ -64,6 +68,8 @@ _ostensible() {
         '(-h --help)'{-h,--help}'[show help and exit]' \
         '(-V --version)'{-V,--version}'[print the version and exit]' \
         '--json[print the report as JSON instead of text]' \
+        '--format=[output format]:format:(text json sarif)' \
+        '--static-only[run only the pure-Rust static tautology scan with no pytest execution]' \
         '--timeout=[timeout in seconds per test file run]:seconds:' \
         '--budget=[total wall-clock budget in seconds across the run]:seconds:' \
         '--python=[interpreter path that runs pytest]:interpreter:_files' \
@@ -82,6 +88,8 @@ _ostensible "$@"
 const FISH: &str = r#"complete -c ostensible -s h -l help -d "show help and exit"
 complete -c ostensible -s V -l version -d "print the version and exit"
 complete -c ostensible -l json -d "print the report as JSON instead of text"
+complete -c ostensible -l format -x -a "text json sarif" -d "output format"
+complete -c ostensible -l static-only -d "run only the pure-Rust static tautology scan with no pytest execution"
 complete -c ostensible -l timeout -x -d "timeout in seconds per test file run"
 complete -c ostensible -l budget -x -d "total wall-clock budget in seconds"
 complete -c ostensible -l python -r -d "interpreter path that runs pytest"
@@ -98,6 +106,8 @@ const POWERSHELL: &str = r#"Register-ArgumentCompleter -CommandName ostensible -
     $flags = @(
         '--help',
         '--json',
+        '--format',
+        '--static-only',
         '--timeout',
         '--budget',
         '--python',
@@ -115,6 +125,14 @@ const POWERSHELL: &str = r#"Register-ArgumentCompleter -CommandName ostensible -
         Select-Object -Last 1
     if ($previous -and $previous.Extent.Text -eq '--completions') {
         'bash', 'zsh', 'fish', 'powershell' |
+            Where-Object { $_ -like "$wordToComplete*" } |
+            ForEach-Object {
+                [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
+            }
+        return
+    }
+    if ($previous -and $previous.Extent.Text -eq '--format') {
+        'text', 'json', 'sarif' |
             Where-Object { $_ -like "$wordToComplete*" } |
             ForEach-Object {
                 [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)

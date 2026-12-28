@@ -44,13 +44,21 @@ inputs:
   version:
     description: Release tag of ostensible to install (or latest).
     required: false
-    default: "v0.26.1"
+    default: "v0.30.0"
+  static-only:
+    description: Run only the pure-Rust static tautology scanner with no pytest execution.
+    required: false
+    default: "false"
   summary:
     description: Write a Markdown summary table to GITHUB_STEP_SUMMARY when true.
     required: false
     default: "true"
   json-out:
     description: Optional file path to write the ostensible-report/3 JSON report.
+    required: false
+    default: ""
+  sarif-out:
+    description: Optional file path to write a SARIF 2.1.0 report for GitHub Code Scanning.
     required: false
     default: ""
 
@@ -70,6 +78,9 @@ outputs:
   json-report:
     description: Path to the generated ostensible-report/3 JSON report file.
     value: ${{ steps.run.outputs.json_report }}
+  sarif-report:
+    description: Path to the generated SARIF 2.1.0 report file when sarif-out is set.
+    value: ${{ steps.run.outputs.sarif_report }}
 
 runs:
   using: composite
@@ -111,8 +122,10 @@ runs:
         INPUT_PYTEST_ARGS: ${{ inputs.pytest-args }}
         INPUT_JOBS: ${{ inputs.jobs }}
         INPUT_CHECK: ${{ inputs.check }}
+        INPUT_STATIC_ONLY: ${{ inputs.static-only }}
         INPUT_SUMMARY: ${{ inputs.summary }}
         INPUT_JSON_OUT: ${{ inputs.json-out }}
+        INPUT_SARIF_OUT: ${{ inputs.sarif-out }}
       run: |
         set -eu
         OUT_JSON="$INPUT_JSON_OUT"
@@ -125,7 +138,10 @@ runs:
         import json, os, pathlib, subprocess, sys
 
         out_json = pathlib.Path(sys.argv[1])
+        static_only = os.environ["INPUT_STATIC_ONLY"].strip().lower() == "true"
         cmd = ["ostensible", "--json", "--timeout", os.environ["INPUT_TIMEOUT"], "--jobs", os.environ["INPUT_JOBS"]]
+        if static_only:
+            cmd.append("--static-only")
         if os.environ["INPUT_PYTHON"].strip():
             cmd.extend(["--python", os.environ["INPUT_PYTHON"].strip()])
         if os.environ["INPUT_BUDGET"].strip():
@@ -164,12 +180,97 @@ runs:
                     decorative += 1
                 rows.append((v.get("path", ""), st, len(v.get("mutants", [])), len(v.get("surviving_mutants", []))))
 
+        sarif_out = os.environ["INPUT_SARIF_OUT"].strip()
+        sarif_written = ""
+        if sarif_out and proc.stdout.strip().startswith("{"):
+            sarif_path = pathlib.Path(sarif_out)
+            sarif_path.parent.mkdir(parents=True, exist_ok=True)
+            if static_only:
+                sarif_cmd = [c for c in cmd if c not in ("--json", "--check")]
+                sarif_cmd.extend(["--format", "sarif"])
+                sproc = subprocess.run(sarif_cmd, capture_output=True, text=True)
+                if sproc.returncode == 0 and sproc.stdout:
+                    sarif_path.write_text(sproc.stdout, encoding="utf-8")
+                    sarif_written = str(sarif_path)
+            else:
+                repo_url = "https://github.com/david-engelmann/ostensible"
+                rule_defs = [
+                    ("mock_return_value", "MockReturnValue", "Assertion checks a mock against its configured return value"),
+                    ("self_comparison", "SelfComparison", "Assertion compares an expression with itself"),
+                    ("constant_assert", "ConstantAssert", "Assertion checks a constant truth value"),
+                    ("tuple_assert", "TupleAssert", "Assertion checks a non-empty tuple"),
+                    ("always_truthy_assert", "AlwaysTruthyAssert", "Assertion checks a non-empty constant or container literal"),
+                    ("decorative_candidate", "DecorativeCandidate", "Test stayed green under every applicable mutant"),
+                ]
+                results = []
+                for f in doc.get("static_findings", []):
+                    results.append({
+                        "ruleId": f["kind"],
+                        "level": "warning",
+                        "message": {"text": f["detail"]},
+                        "locations": [{"physicalLocation": {
+                            "artifactLocation": {"uri": f["path"]},
+                            "region": {"startLine": max(1, int(f["line"]))},
+                        }}],
+                    })
+                for v in doc.get("verdicts", []):
+                    if v.get("whole_file"):
+                        if v.get("status") == "decorative_candidate":
+                            cnt = len(v.get("surviving_mutants", []))
+                            results.append({
+                                "ruleId": "decorative_candidate",
+                                "level": "warning",
+                                "message": {"text": f"decorative candidate - {v['path']} stayed green under all {cnt} mutants in the fixed panel"},
+                                "locations": [{"physicalLocation": {
+                                    "artifactLocation": {"uri": v["path"]},
+                                    "region": {"startLine": 1},
+                                }}],
+                            })
+                        continue
+                    for fn in v.get("functions", []):
+                        if fn.get("status") == "decorative_candidate":
+                            cnt = len(fn.get("surviving_mutants", []))
+                            results.append({
+                                "ruleId": "decorative_candidate",
+                                "level": "warning",
+                                "message": {"text": f"decorative candidate - {v['path']}::{fn['name']} stayed green under all {cnt} mutants in the fixed panel"},
+                                "locations": [{"physicalLocation": {
+                                    "artifactLocation": {"uri": v["path"]},
+                                    "region": {"startLine": 1},
+                                }}],
+                            })
+                sarif_doc = {
+                    "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+                    "version": "2.1.0",
+                    "runs": [{
+                        "tool": {"driver": {
+                            "name": "ostensible",
+                            "version": os.environ.get("INPUT_VERSION", "0.30.0").lstrip("v"),
+                            "informationUri": repo_url,
+                            "rules": [
+                                {
+                                    "id": rid,
+                                    "name": rname,
+                                    "shortDescription": {"text": rshort},
+                                    "defaultConfiguration": {"level": "warning"},
+                                    "helpUri": repo_url,
+                                }
+                                for rid, rname, rshort in rule_defs
+                            ],
+                        }},
+                        "results": results,
+                    }],
+                }
+                sarif_path.write_text(json.dumps(sarif_doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+                sarif_written = str(sarif_path)
+
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
             fh.write(f"exit_code={proc.returncode}\n")
             fh.write(f"static_findings={findings}\n")
             fh.write(f"decorative_candidates={decorative}\n")
             fh.write(f"budget_exhausted={'true' if budget_exhausted else 'false'}\n")
             fh.write(f"json_report={out_json}\n")
+            fh.write(f"sarif_report={sarif_written}\n")
 
         if os.environ["INPUT_SUMMARY"].strip().lower() == "true" and os.environ.get("GITHUB_STEP_SUMMARY"):
             lines = [

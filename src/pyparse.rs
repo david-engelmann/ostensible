@@ -1235,7 +1235,22 @@ impl Parser {
         {
             return Ok(self.expr(pos, ExprKind::Yield { value: None }));
         }
-        let value = self.parse_expr()?;
+        let first = self.parse_star_or_expr()?;
+        let mut segment = vec![first];
+        let mut trailing = false;
+        while self.at_op(",") {
+            if self.peek_is_line_end(1)
+                || self.at_op_at(1, ")")
+                || self.at_op_at(1, "]")
+            {
+                self.bump();
+                trailing = true;
+                break;
+            }
+            self.bump();
+            segment.push(self.parse_star_or_expr()?);
+        }
+        let value = fold_expr_list(self, segment, trailing);
         Ok(self.expr(
             pos,
             ExprKind::Yield {
@@ -1247,7 +1262,7 @@ impl Parser {
     fn parse_target_list(&mut self) -> Result<Vec<Expr>, ParseError> {
         let mut targets = vec![self.parse_target()?];
         while self.eat_op(",") {
-            if self.peek_is_line_end(0) {
+            if self.peek_is_line_end(0) || self.at_op(")") || self.at_op("]") {
                 break;
             }
             targets.push(self.parse_target()?);
@@ -2956,11 +2971,12 @@ fn number_value(text: &str) -> Result<ConstVal, ParseError> {
             int_literal_to_decimal(rest, 2).ok_or_else(|| err("invalid binary literal"))?;
         ConstVal::Int(decimal)
     } else if clean.contains('.') || clean.contains('e') || clean.contains('E') {
-        check_leading_zero(body)?;
         let parsed: f64 = clean.parse().map_err(|_| err("invalid float literal"))?;
         ConstVal::Float(parsed)
     } else {
-        check_leading_zero(body)?;
+        if !imaginary {
+            check_leading_zero(&clean)?;
+        }
         let decimal =
             int_literal_to_decimal(&clean, 10).ok_or_else(|| err("invalid integer literal"))?;
         ConstVal::Int(decimal)
@@ -2978,18 +2994,14 @@ fn number_value(text: &str) -> Result<ConstVal, ParseError> {
     Ok(value)
 }
 
-/// An integer written with a leading zero and a further
-/// digit refuses, the reading the interpreter makes.
-fn check_leading_zero(body: &str) -> Result<(), ParseError> {
-    let mut chars = body.chars();
-    if chars.next() == Some('0') {
-        if let Some(second) = chars.next() {
-            if second.is_ascii_digit() {
-                return Err(err(
-                    "leading zeros in decimal integer literals are not permitted",
-                ));
-            }
-        }
+/// A non-zero decimal integer written with a leading zero
+/// refuses, matching CPython 3.12 while permitting all-zero
+/// spellings like `00` and `0_0`.
+fn check_leading_zero(clean: &str) -> Result<(), ParseError> {
+    if clean.starts_with('0') && clean.bytes().any(|b| b != b'0') {
+        return Err(err(
+            "leading zeros in decimal integer literals are not permitted",
+        ));
     }
     Ok(())
 }
