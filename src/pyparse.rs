@@ -277,6 +277,61 @@ fn alternative_reaches_everything(pattern: &Pattern) -> bool {
     }
 }
 
+/// PORT36's check, standing at the case reading after
+/// PORT23's check. The walk counts the starred elements
+/// of every sequence pattern it meets, a named star and
+/// a wildcard star counting alike, and a sequence
+/// carrying two or more refuses the reading. The count
+/// stands per sequence pattern, a sequence nested inside
+/// another standing judged on its own elements, and the
+/// mapping rest of a mapping pattern is no starred
+/// element of a sequence and stands outside the count.
+fn check_pattern_star_counts(pattern: &Pattern) -> Result<(), ParseError> {
+    match &pattern.kind {
+        PatternKind::MatchValue(_) | PatternKind::MatchSingleton(_) => Ok(()),
+        PatternKind::MatchStar(_) => Ok(()),
+        PatternKind::MatchAs { pattern: inner, .. } => match inner {
+            Some(inner) => check_pattern_star_counts(inner),
+            None => Ok(()),
+        },
+        PatternKind::MatchOr(alternatives) => {
+            for alternative in alternatives {
+                check_pattern_star_counts(alternative)?;
+            }
+            Ok(())
+        }
+        PatternKind::MatchSequence(patterns) => {
+            let starred = patterns
+                .iter()
+                .filter(|element| matches!(element.kind, PatternKind::MatchStar(_)))
+                .count();
+            if starred >= 2 {
+                return Err(err("a sequence pattern carries two starred names"));
+            }
+            for pattern in patterns {
+                check_pattern_star_counts(pattern)?;
+            }
+            Ok(())
+        }
+        PatternKind::MatchMapping { patterns, .. } => {
+            for pattern in patterns {
+                check_pattern_star_counts(pattern)?;
+            }
+            Ok(())
+        }
+        PatternKind::MatchClass {
+            patterns,
+            kwd_patterns,
+            ..
+        } => {
+            for pattern in patterns.iter().chain(kwd_patterns.iter()) {
+                check_pattern_star_counts(pattern)?;
+            }
+            Ok(())
+        }
+    }
+}
+
 /// A literal key of a mapping pattern under PORT24-2,
 /// carried in the family its equality stands in. A real
 /// number standing as a whole number carries as an integer
@@ -2994,6 +3049,7 @@ impl Parser {
             check_pattern_names(&pattern)?;
             check_pattern_reachability_and_keys(&pattern)?;
             check_pattern_alternatives(&pattern)?;
+            check_pattern_star_counts(&pattern)?;
             let guard = if self.eat_name("if") {
                 Some(self.parse_expr()?)
             } else {
