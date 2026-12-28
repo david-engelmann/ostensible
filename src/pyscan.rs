@@ -1644,7 +1644,10 @@ fn scan_source_inner(
         }
         if msg.is_none() {
             if let ExprKind::Tuple { elts } = &test.kind {
-                if !elts.is_empty() {
+                if elts
+                    .iter()
+                    .any(|elt| !matches!(elt.kind, ExprKind::Starred { .. }))
+                {
                     findings.push(StaticFinding {
                         kind: "tuple_assert".to_string(),
                         path: path.to_string(),
@@ -1662,8 +1665,10 @@ fn scan_source_inner(
             ExprKind::Constant(ConstVal::Float(val)) => *val != 0.0,
             ExprKind::Constant(ConstVal::Complex(re, im)) => *re != 0.0 || *im != 0.0,
             ExprKind::Constant(ConstVal::Ellipsis) => true,
-            ExprKind::List { elts } | ExprKind::Set { elts } => !elts.is_empty(),
-            ExprKind::Dict { keys, .. } => !keys.is_empty(),
+            ExprKind::List { elts } | ExprKind::Set { elts } => elts
+                .iter()
+                .any(|elt| !matches!(elt.kind, ExprKind::Starred { .. })),
+            ExprKind::Dict { keys, .. } => keys.iter().any(|key| key.is_some()),
             _ => false,
         };
         if always_truthy {

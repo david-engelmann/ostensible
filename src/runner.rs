@@ -1746,6 +1746,15 @@ pub fn analyse_project_with_options(
             std::collections::HashMap<PathBuf, std::result::Result<String, &'static str>>,
         > = Mutex::new(std::collections::HashMap::new());
         let scan_results = run_units(jobs, selected_tests.len(), |index| {
+            if interrupted_signal().is_some() {
+                return (Vec::new(), Vec::new());
+            }
+            if let Some(deadline) = budget_deadline {
+                if Instant::now() >= deadline {
+                    budget_exhausted.store(true, Ordering::SeqCst);
+                    return (Vec::new(), Vec::new());
+                }
+            }
             let test_file = &selected_tests[index];
             let mut local_skipped: Vec<(PathBuf, SkippedFile)> = Vec::new();
             let source_text = match read_text_classified(test_file) {
@@ -1859,7 +1868,7 @@ pub fn analyse_project_with_options(
             collection_settings: settings.non_defaults(),
             settings_source,
             budget_seconds: options.budget_seconds,
-            budget_exhausted: false,
+            budget_exhausted: budget_exhausted.load(Ordering::SeqCst),
             scope_base: options.changed_base.clone(),
             scope_base_sha,
             scope_files,

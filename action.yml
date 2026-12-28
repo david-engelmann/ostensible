@@ -135,10 +135,11 @@ runs:
         mkdir -p "$(dirname "$OUT_JSON")"
 
         python3 - "$OUT_JSON" <<'PY'
-        import json, os, pathlib, subprocess, sys
+        import json, os, pathlib, subprocess, sys, urllib.parse
 
         out_json = pathlib.Path(sys.argv[1])
         static_only = os.environ["INPUT_STATIC_ONLY"].strip().lower() == "true"
+        project_arg = os.environ["INPUT_PROJECT"]
         cmd = ["ostensible", "--json", "--timeout", os.environ["INPUT_TIMEOUT"], "--jobs", os.environ["INPUT_JOBS"]]
         if static_only:
             cmd.append("--static-only")
@@ -158,18 +159,41 @@ runs:
                 cmd.append(f"--pytest-arg={s}")
         if os.environ["INPUT_CHECK"].strip().lower() == "true":
             cmd.append("--check")
-        cmd.append(os.environ["INPUT_PROJECT"])
+        cmd.append(project_arg)
 
         proc = subprocess.run(cmd, capture_output=True, text=True)
+        exit_code = proc.returncode
         if proc.stderr:
             print(proc.stderr, file=sys.stderr, end="")
         if proc.stdout:
             out_json.write_text(proc.stdout, encoding="utf-8")
 
+        def detect_installed_version() -> str:
+            try:
+                vproc = subprocess.run(["ostensible", "--version"], capture_output=True, text=True, timeout=10)
+                if vproc.returncode == 0:
+                    parts = vproc.stdout.strip().split()
+                    if len(parts) >= 2:
+                        return parts[1].lstrip("v")
+            except Exception:
+                pass
+            return "unknown"
+
+        def rebase_uri(rel_path: str) -> str:
+            repo_root = pathlib.Path(os.environ.get("GITHUB_WORKSPACE", os.getcwd())).resolve()
+            proj_path = pathlib.Path(project_arg).resolve()
+            try:
+                prefix = proj_path.relative_to(repo_root).as_posix()
+            except ValueError:
+                prefix = ""
+            joined = rel_path if prefix in ("", ".") else f"{prefix}/{rel_path.lstrip('/')}"
+            return urllib.parse.quote(joined, safe="-._~/")
+
         findings = 0
         decorative = 0
         budget_exhausted = False
         rows = []
+        doc = None
         if proc.stdout.strip().startswith("{"):
             doc = json.loads(proc.stdout)
             findings = len(doc.get("static_findings", []))
@@ -182,17 +206,10 @@ runs:
 
         sarif_out = os.environ["INPUT_SARIF_OUT"].strip()
         sarif_written = ""
-        if sarif_out and proc.stdout.strip().startswith("{"):
+        if sarif_out and doc is not None:
             sarif_path = pathlib.Path(sarif_out)
-            sarif_path.parent.mkdir(parents=True, exist_ok=True)
-            if static_only:
-                sarif_cmd = [c for c in cmd if c not in ("--json", "--check")]
-                sarif_cmd.extend(["--format", "sarif"])
-                sproc = subprocess.run(sarif_cmd, capture_output=True, text=True)
-                if sproc.returncode == 0 and sproc.stdout:
-                    sarif_path.write_text(sproc.stdout, encoding="utf-8")
-                    sarif_written = str(sarif_path)
-            else:
+            try:
+                sarif_path.parent.mkdir(parents=True, exist_ok=True)
                 repo_url = "https://github.com/david-engelmann/ostensible"
                 rule_defs = [
                     ("mock_return_value", "MockReturnValue", "Assertion checks a mock against its configured return value"),
@@ -209,7 +226,7 @@ runs:
                         "level": "warning",
                         "message": {"text": f["detail"]},
                         "locations": [{"physicalLocation": {
-                            "artifactLocation": {"uri": f["path"]},
+                            "artifactLocation": {"uri": rebase_uri(f["path"])},
                             "region": {"startLine": max(1, int(f["line"]))},
                         }}],
                     })
@@ -222,7 +239,7 @@ runs:
                                 "level": "warning",
                                 "message": {"text": f"decorative candidate - {v['path']} stayed green under all {cnt} mutants in the fixed panel"},
                                 "locations": [{"physicalLocation": {
-                                    "artifactLocation": {"uri": v["path"]},
+                                    "artifactLocation": {"uri": rebase_uri(v["path"])},
                                     "region": {"startLine": 1},
                                 }}],
                             })
@@ -235,7 +252,7 @@ runs:
                                 "level": "warning",
                                 "message": {"text": f"decorative candidate - {v['path']}::{fn['name']} stayed green under all {cnt} mutants in the fixed panel"},
                                 "locations": [{"physicalLocation": {
-                                    "artifactLocation": {"uri": v["path"]},
+                                    "artifactLocation": {"uri": rebase_uri(v["path"])},
                                     "region": {"startLine": 1},
                                 }}],
                             })
@@ -245,7 +262,7 @@ runs:
                     "runs": [{
                         "tool": {"driver": {
                             "name": "ostensible",
-                            "version": os.environ.get("INPUT_VERSION", "0.30.0").lstrip("v"),
+                            "version": detect_installed_version(),
                             "informationUri": repo_url,
                             "rules": [
                                 {
@@ -263,9 +280,13 @@ runs:
                 }
                 sarif_path.write_text(json.dumps(sarif_doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
                 sarif_written = str(sarif_path)
+            except Exception as exc:
+                print(f"ostensible action: failed to write SARIF report to {sarif_path} ({exc})", file=sys.stderr)
+                if exit_code == 0:
+                    exit_code = 2
 
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
-            fh.write(f"exit_code={proc.returncode}\n")
+            fh.write(f"exit_code={exit_code}\n")
             fh.write(f"static_findings={findings}\n")
             fh.write(f"decorative_candidates={decorative}\n")
             fh.write(f"budget_exhausted={'true' if budget_exhausted else 'false'}\n")
@@ -288,5 +309,5 @@ runs:
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as sh:
                 sh.write("\n".join(lines) + "\n")
 
-        sys.exit(proc.returncode)
+        sys.exit(exit_code)
         PY

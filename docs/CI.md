@@ -39,12 +39,22 @@ jobs:
           sarif-out: ostensible.sarif
 ```
 
-When `summary` is `"true"` (the default), the action writes a per-file verdict table to `$GITHUB_STEP_SUMMARY` and sets outputs `exit-code`, `static-findings`, `decorative-candidates`, `budget-exhausted`, `json-report`, and `sarif-report`. Set `static-only` to `"true"` for an instant zero-Python pull request check that skips `setup-python` and dependency installation completely. Note that `--changed` requires git commit history for `git merge-base`, so keep `fetch-depth: 0` on `actions/checkout` in PR workflows. Under `--budget`, unjudged files stop as `inconclusive` (`"reason": "budget_exhausted"`) while completed static findings or `decorative_candidate` verdicts still exit `1` under `--check`.
+When `summary` is `"true"` (the default), the action writes a per-file verdict table to `$GITHUB_STEP_SUMMARY` and sets outputs `exit-code`, `static-findings`, `decorative-candidates`, `budget-exhausted`, `json-report`, and `sarif-report`. Set `static-only` to `"true"` for a fast pull request check that skips `pytest` and test dependency installation (the action wrapper itself still requires `python3` on the runner, while the standalone CLI needs no Python in `--static-only` mode). Note that `--changed` requires git commit history for `git merge-base`, so keep `fetch-depth: 0` on `actions/checkout` in PR workflows. Under `--budget`, unjudged files stop as `inconclusive` (`"reason": "budget_exhausted"`) while completed static findings or `decorative_candidate` verdicts still exit `1` under `--check`.
 
 ## Fast Static-Only Check with GitHub Code Scanning (SARIF)
 
 ```yaml
-      - name: Scan test tautologies without executing Python
+permissions:
+  contents: read
+  security-events: write
+  actions: read # required for private repositories
+
+jobs:
+  static-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan test tautologies without executing pytest
         id: scan
         uses: david-engelmann/ostensible@v0.30.0
         with:

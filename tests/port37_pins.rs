@@ -323,6 +323,44 @@ fn port37_2_sarif_includes_decorative_candidates_and_all_rules() {
     }
     assert!(sarif.contains("test_app.py::test_deco"), "{sarif}");
     assert!(sarif.contains("test_whole.py stayed green"), "{sarif}");
+
+    let encoded_analysis = Analysis {
+        static_findings: vec![StaticFinding {
+            kind: "constant_assert".to_string(),
+            path: "sub/test_a#b?.py".to_string(),
+            line: 2,
+            detail: "assertion on the constant true value".to_string(),
+        }],
+        verdicts: vec![],
+        ..analysis
+    };
+    let encoded_sarif = to_sarif(&encoded_analysis);
+    assert!(
+        encoded_sarif.contains("\"uri\": \"sub/test_a%23b%3F.py\""),
+        "{encoded_sarif}"
+    );
+}
+
+#[test]
+fn port37_1_static_only_honors_budget() {
+    let root = temp_dir("static-budget");
+    std::fs::write(root.join("test_a.py"), "def test_a():\n    assert True\n").unwrap();
+    let out = Command::new(bin())
+        .args([
+            "--static-only",
+            "--budget",
+            "0.000000001",
+            "--python",
+            "/nonexistent/python3",
+            "--json",
+        ])
+        .arg(&root)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let json = String::from_utf8(out.stdout).unwrap();
+    assert!(json.contains("\"budget_exhausted\": true"), "{json}");
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
@@ -353,12 +391,18 @@ fn port37_3_tuple_assert_positive_and_negative_edges() {
 def helper(x, y):
     assert (x == y, 'not a test')
 
-def test_edges(x, y):
+def test_edges(x, y, xs):
     assert x == y, 'valid msg'
     assert ()
+    assert (*xs,)
 ";
     let findings = scan_source(neg, "test_t.py", None, None).unwrap();
     assert!(findings.is_empty(), "unexpected findings: {findings:?}");
+
+    let mixed = "def test_m(xs):\n    assert (1, *xs)\n";
+    let findings = scan_source(mixed, "test_t.py", None, None).unwrap();
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(findings[0].kind, "tuple_assert");
 }
 
 #[test]
@@ -380,7 +424,7 @@ def test_truthy(x):
     assert!(findings.iter().all(|f| f.kind == "always_truthy_assert"));
 
     let neg = "\
-def test_falsy_and_other():
+def test_falsy_and_other(xs, mapping):
     assert ''
     assert b''
     assert 0
@@ -388,6 +432,9 @@ def test_falsy_and_other():
     assert 0j
     assert []
     assert {}
+    assert [*xs]
+    assert {*xs}
+    assert {**mapping}
     assert None
     assert False
     assert True
@@ -395,6 +442,11 @@ def test_falsy_and_other():
     let findings = scan_source(neg, "test_a.py", None, None).unwrap();
     assert_eq!(findings.len(), 1, "{findings:?}");
     assert_eq!(findings[0].kind, "constant_assert");
+
+    let mixed = "def test_m(xs, mapping):\n    assert [1, *xs]\n    assert {'a': 1, **mapping}\n";
+    let findings = scan_source(mixed, "test_a.py", None, None).unwrap();
+    assert_eq!(findings.len(), 2, "{findings:?}");
+    assert!(findings.iter().all(|f| f.kind == "always_truthy_assert"));
 }
 
 #[test]

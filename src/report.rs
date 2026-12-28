@@ -42,6 +42,57 @@ fn sarif_rule(id: &str, name: &str, short_desc: &str, full_desc: &str) -> JsonVa
     ])
 }
 
+/// Percent-encode a relative filesystem path for use as a SARIF URI while preserving `/`.
+fn encode_sarif_uri(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for byte in path.bytes() {
+        let unreserved =
+            byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~' | b'/');
+        if unreserved {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+fn sarif_result(rule_id: &str, message: &str, uri: &str, start_line: i64) -> JsonValue {
+    JsonValue::Object(vec![
+        ("ruleId".to_string(), JsonValue::Str(rule_id.to_string())),
+        ("level".to_string(), JsonValue::Str("warning".to_string())),
+        (
+            "message".to_string(),
+            JsonValue::Object(vec![(
+                "text".to_string(),
+                JsonValue::Str(message.to_string()),
+            )]),
+        ),
+        (
+            "locations".to_string(),
+            JsonValue::List(vec![JsonValue::Object(vec![(
+                "physicalLocation".to_string(),
+                JsonValue::Object(vec![
+                    (
+                        "artifactLocation".to_string(),
+                        JsonValue::Object(vec![(
+                            "uri".to_string(),
+                            JsonValue::Str(encode_sarif_uri(uri)),
+                        )]),
+                    ),
+                    (
+                        "region".to_string(),
+                        JsonValue::Object(vec![(
+                            "startLine".to_string(),
+                            JsonValue::Int(start_line.max(1)),
+                        )]),
+                    ),
+                ]),
+            )])]),
+        ),
+    ])
+}
+
 /// Render the analysis as a deterministic SARIF 2.1.0 document.
 pub fn to_sarif(analysis: &Analysis) -> String {
     let rules = vec![
@@ -85,128 +136,43 @@ pub fn to_sarif(analysis: &Analysis) -> String {
 
     let mut results: Vec<JsonValue> = Vec::new();
     for finding in &analysis.static_findings {
-        results.push(JsonValue::Object(vec![
-            ("ruleId".to_string(), JsonValue::Str(finding.kind.clone())),
-            ("level".to_string(), JsonValue::Str("warning".to_string())),
-            (
-                "message".to_string(),
-                JsonValue::Object(vec![(
-                    "text".to_string(),
-                    JsonValue::Str(finding.detail.clone()),
-                )]),
-            ),
-            (
-                "locations".to_string(),
-                JsonValue::List(vec![JsonValue::Object(vec![(
-                    "physicalLocation".to_string(),
-                    JsonValue::Object(vec![
-                        (
-                            "artifactLocation".to_string(),
-                            JsonValue::Object(vec![(
-                                "uri".to_string(),
-                                JsonValue::Str(finding.path.clone()),
-                            )]),
-                        ),
-                        (
-                            "region".to_string(),
-                            JsonValue::Object(vec![(
-                                "startLine".to_string(),
-                                JsonValue::Int(finding.line.max(1)),
-                            )]),
-                        ),
-                    ]),
-                )])]),
-            ),
-        ]));
+        results.push(sarif_result(
+            &finding.kind,
+            &finding.detail,
+            &finding.path,
+            finding.line,
+        ));
     }
     for verdict in &analysis.verdicts {
         if verdict.whole_file {
             if verdict.status() == "decorative_candidate" {
                 let count = verdict.survivors().len();
-                results.push(JsonValue::Object(vec![
-                    (
-                        "ruleId".to_string(),
-                        JsonValue::Str("decorative_candidate".to_string()),
-                    ),
-                    ("level".to_string(), JsonValue::Str("warning".to_string())),
-                    (
-                        "message".to_string(),
-                        JsonValue::Object(vec![(
-                            "text".to_string(),
-                            JsonValue::Str(format!(
-                                "decorative candidate - {} stayed green under all {} mutants in the fixed panel",
-                                verdict.path, count
-                            )),
-                        )]),
-                    ),
-                    (
-                        "locations".to_string(),
-                        JsonValue::List(vec![JsonValue::Object(vec![(
-                            "physicalLocation".to_string(),
-                            JsonValue::Object(vec![
-                                (
-                                    "artifactLocation".to_string(),
-                                    JsonValue::Object(vec![(
-                                        "uri".to_string(),
-                                        JsonValue::Str(verdict.path.clone()),
-                                    )]),
-                                ),
-                                (
-                                    "region".to_string(),
-                                    JsonValue::Object(vec![(
-                                        "startLine".to_string(),
-                                        JsonValue::Int(1),
-                                    )]),
-                                ),
-                            ]),
-                        )])]),
-                    ),
-                ]));
+                let message = format!(
+                    "decorative candidate - {} stayed green under all {} mutants in the fixed panel",
+                    verdict.path, count
+                );
+                results.push(sarif_result(
+                    "decorative_candidate",
+                    &message,
+                    &verdict.path,
+                    1,
+                ));
             }
             continue;
         }
         for function in &verdict.functions {
             if function.status() == "decorative_candidate" {
                 let count = function.survivors().len();
-                results.push(JsonValue::Object(vec![
-                    (
-                        "ruleId".to_string(),
-                        JsonValue::Str("decorative_candidate".to_string()),
-                    ),
-                    ("level".to_string(), JsonValue::Str("warning".to_string())),
-                    (
-                        "message".to_string(),
-                        JsonValue::Object(vec![(
-                            "text".to_string(),
-                            JsonValue::Str(format!(
-                                "decorative candidate - {}::{} stayed green under all {} mutants in the fixed panel",
-                                verdict.path, function.name, count
-                            )),
-                        )]),
-                    ),
-                    (
-                        "locations".to_string(),
-                        JsonValue::List(vec![JsonValue::Object(vec![(
-                            "physicalLocation".to_string(),
-                            JsonValue::Object(vec![
-                                (
-                                    "artifactLocation".to_string(),
-                                    JsonValue::Object(vec![(
-                                        "uri".to_string(),
-                                        JsonValue::Str(verdict.path.clone()),
-                                    )]),
-                                ),
-                                (
-                                    "region".to_string(),
-                                    JsonValue::Object(vec![(
-                                        "startLine".to_string(),
-                                        JsonValue::Int(1),
-                                    )]),
-                                ),
-                            ]),
-                        )])]),
-                    ),
-                ]));
+                let message = format!(
+                    "decorative candidate - {}::{} stayed green under all {} mutants in the fixed panel",
+                    verdict.path, function.name, count
+                );
+                results.push(sarif_result(
+                    "decorative_candidate",
+                    &message,
+                    &verdict.path,
+                    1,
+                ));
             }
         }
     }

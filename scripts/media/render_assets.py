@@ -377,6 +377,7 @@ def render_profile_card_svg(mode: str, compact: bool = False) -> str:
             f'<text x="{w - pad - 10}" y="{y + rh - 10}" text-anchor="end" fill="{ink}" font-family="{FONT_MONO}" font-size="{fs_row}" font-weight="750">{right}</text>'
         )
     footer_y = h - 18
+    footer_left = "99.88% CPython 3.12 parity" if compact else "99.88% CPython 3.12 parity · 800 self-comparisons separate"
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img">
   <title>{title_text}</title>
   <rect x="0.5" y="0.5" width="{w - 1}" height="{h - 1}" rx="15" fill="{p['bg0']}" stroke="{p['frame']}" stroke-width="1"/>
@@ -392,7 +393,7 @@ def render_profile_card_svg(mode: str, compact: bool = False) -> str:
   <text x="{pad}" y="{64 if compact else 60}" fill="{p['title']}" font-family="{FONT_SANS}" font-size="{13.5 if compact else 14.2}" font-weight="700">How many tests in 500 Python packages</text>
   <text x="{pad}" y="{82 if compact else 78}" fill="{p['accent']}" font-family="{FONT_SANS}" font-size="{13.5 if compact else 14.2}" font-weight="700">can never fail? <tspan fill="{p['muted']}" font-weight="500" font-size="11.5">Zero-Python static + pytest.</tspan></text>
   {"".join(row_svg)}
-  <text x="{pad}" y="{footer_y}" fill="{p['muted']}" font-family="{FONT_MONO}" font-size="9.8">99.88% CPython 3.12 parity · 800 self-comparisons separate</text>
+  <text x="{pad}" y="{footer_y}" fill="{p['muted']}" font-family="{FONT_MONO}" font-size="9.8">{footer_left}</text>
   <text x="{w - pad}" y="{footer_y}" text-anchor="end" fill="{p['green_ink']}" font-family="{FONT_MONO}" font-size="9.8" font-weight="700">143.5s</text>
 </svg>
 """
@@ -419,6 +420,7 @@ def chrome_render_svg_to_png(svg_path: Path, png_path: Path, width: int, height:
 </body></html>""",
             encoding="utf-8",
         )
+        temp_png = tmp / "render.png"
         proc = subprocess.run(
             [
                 str(chrome),
@@ -429,16 +431,17 @@ def chrome_render_svg_to_png(svg_path: Path, png_path: Path, width: int, height:
                 f"--user-data-dir={tmp / 'chrome-profile'}",
                 "--default-background-color=00000000",
                 f"--window-size={width},{height}",
-                f"--screenshot={png_path}",
+                f"--screenshot={temp_png}",
                 html.resolve().as_uri(),
             ],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-        if proc.returncode != 0 and not (png_path.is_file() and png_path.stat().st_size > 100):
+        if not (temp_png.is_file() and temp_png.stat().st_size > 100):
             raise RuntimeError(f"Chrome failed with rc={proc.returncode} and wrote no valid PNG")
-    got_w, got_h = png_dimensions(png_path)
-    assert (got_w, got_h) == (width, height), f"expected {width}x{height}, got {got_w}x{got_h}"
+        got_w, got_h = png_dimensions(temp_png)
+        assert (got_w, got_h) == (width, height), f"expected {width}x{height}, got {got_w}x{got_h}"
+        shutil.move(str(temp_png), str(png_path))
 
 
 def resolve_pytest_executable() -> str:
