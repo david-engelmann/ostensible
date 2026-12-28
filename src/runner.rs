@@ -34,7 +34,7 @@ use crate::settings::{
     file_matches, folder_source, load_collection_settings_with_source, CollectionSettings,
 };
 
-/// Options governing scoping, parallelism, wall-clock budget, and extra pytest flags.
+/// Options governing scoping, parallelism, wall-clock budget, static-only mode, and extra pytest flags.
 #[derive(Debug, Clone, Default)]
 pub struct AnalysisOptions {
     pub jobs: usize,
@@ -42,6 +42,7 @@ pub struct AnalysisOptions {
     pub changed_base: Option<String>,
     pub test_files: Vec<PathBuf>,
     pub pytest_args: Vec<String>,
+    pub static_only: bool,
 }
 
 const MAX_TRACKED_PGIDS: usize = 256;
@@ -1673,7 +1674,9 @@ pub fn analyse_project_with_options(
 ) -> Result<Analysis> {
     let project = std::fs::canonicalize(project)
         .map_err(|_| RunnerError::new("the project could not be read"))?;
-    sweep_stale_scratch_dirs_in(&std::env::temp_dir(), Some(&project));
+    if !options.static_only {
+        sweep_stale_scratch_dirs_in(&std::env::temp_dir(), Some(&project));
+    }
     let jobs = options.jobs.max(1);
     let timeout = Duration::from_secs_f64(timeout_seconds.max(0.0));
     let budget_deadline = options
@@ -1738,6 +1741,140 @@ pub fn analyse_project_with_options(
     let mut test_files: Vec<PathBuf> = Vec::new();
     let mut prepared: Vec<(String, Vec<String>, Vec<String>)> = Vec::new();
     let mut skipped_record: Vec<(PathBuf, SkippedFile)> = Vec::new();
+    if options.static_only {
+        let conftest_cache: Mutex<
+            std::collections::HashMap<PathBuf, std::result::Result<String, &'static str>>,
+        > = Mutex::new(std::collections::HashMap::new());
+        let scan_results = run_units(jobs, selected_tests.len(), |index| {
+            if interrupted_signal().is_some() {
+                return (Vec::new(), Vec::new());
+            }
+            if let Some(deadline) = budget_deadline {
+                if Instant::now() >= deadline {
+                    budget_exhausted.store(true, Ordering::SeqCst);
+                    return (Vec::new(), Vec::new());
+                }
+            }
+            let test_file = &selected_tests[index];
+            let mut local_skipped: Vec<(PathBuf, SkippedFile)> = Vec::new();
+            let source_text = match read_text_classified(test_file) {
+                Ok(text) => text,
+                Err(reason) => {
+                    record_skipped(&mut local_skipped, test_file, &project, reason);
+                    return (Vec::new(), local_skipped);
+                }
+            };
+            if selectable_test_items(&source_text, Some(&settings)).is_err() {
+                record_skipped(&mut local_skipped, test_file, &project, SKIPPED_PARSER);
+                return (Vec::new(), local_skipped);
+            }
+            let display = relative_posix(test_file, &project);
+            let floor = chain_floor(&project, test_file);
+            let mut folders: Vec<PathBuf> = Vec::new();
+            let mut folder = test_file
+                .parent()
+                .map(|parent| parent.to_path_buf())
+                .unwrap_or_else(|| project.clone());
+            while folder != floor {
+                folders.push(folder.clone());
+                match folder.parent() {
+                    Some(parent) => folder = parent.to_path_buf(),
+                    None => break,
+                }
+            }
+            folders.push(floor);
+            let mut chain: Vec<String> = Vec::new();
+            for folder in folders.iter().rev() {
+                let candidate = folder.join("conftest.py");
+                if candidate.is_file() {
+                    let cached = {
+                        conftest_cache
+                            .lock()
+                            .expect("the conftest cache stands")
+                            .get(&candidate)
+                            .cloned()
+                    };
+                    let outcome = match cached {
+                        Some(entry) => entry,
+                        None => {
+                            let computed = match read_text_classified(&candidate) {
+                                Ok(source) => {
+                                    if crate::pyscan::scan_source(
+                                        "",
+                                        "conftest.py",
+                                        None,
+                                        Some(std::slice::from_ref(&source)),
+                                    )
+                                    .is_ok()
+                                    {
+                                        Ok(source)
+                                    } else {
+                                        Err(SKIPPED_SCANNER)
+                                    }
+                                }
+                                Err(reason) => Err(reason),
+                            };
+                            conftest_cache
+                                .lock()
+                                .expect("the conftest cache stands")
+                                .insert(candidate.clone(), computed.clone());
+                            computed
+                        }
+                    };
+                    match outcome {
+                        Ok(source) => chain.push(source),
+                        Err(reason) => {
+                            record_skipped(&mut local_skipped, &candidate, &project, reason)
+                        }
+                    }
+                }
+            }
+            let translated = source_text.replace("\r\n", "\n").replace('\r', "\n");
+            let findings = match crate::pyscan::scan_source(
+                &translated,
+                &display,
+                Some(&settings),
+                Some(&chain),
+            ) {
+                Ok(items) => items,
+                Err(_) => {
+                    record_skipped(&mut local_skipped, test_file, &project, SKIPPED_SCANNER);
+                    return (Vec::new(), local_skipped);
+                }
+            };
+            (findings, local_skipped)
+        });
+        for (findings, local_skipped) in scan_results {
+            static_findings.extend(findings);
+            for (native, entry) in local_skipped {
+                if !skipped_record
+                    .iter()
+                    .any(|(_, existing)| existing.path == entry.path)
+                {
+                    skipped_record.push((native, entry));
+                }
+            }
+        }
+        skipped_record.sort_by(|a, b| a.0.cmp(&b.0));
+        let skipped_files: Vec<SkippedFile> =
+            skipped_record.into_iter().map(|(_, entry)| entry).collect();
+        return Ok(Analysis {
+            project: project
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            static_findings,
+            verdicts: Vec::new(),
+            collection_settings: settings.non_defaults(),
+            settings_source,
+            budget_seconds: options.budget_seconds,
+            budget_exhausted: budget_exhausted.load(Ordering::SeqCst),
+            scope_base: options.changed_base.clone(),
+            scope_base_sha,
+            scope_files,
+            skipped_files,
+        });
+    }
     for test_file in &selected_tests {
         let source_text = match read_text_classified(test_file) {
             Ok(text) => text,

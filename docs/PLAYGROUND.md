@@ -5,7 +5,8 @@ The **[Ostensible Tautology & Mutation Lab](https://david-engelmann.github.io/os
 ## What Runs in Browser Memory
 
 - Zero server calls and zero Python installation required.
-- Six built-in presets covering AI mock tautologies, `conftest.py` `yield` chains, self-comparisons and constant assertions, four-family mutation diffs, `unittest.TestCase` and `@pytest.fixture` exclusions, and custom `pytest.toml` settings.
+- Six built-in synthetic presets covering AI mock tautologies, `conftest.py` `yield` chains, tuple assertion traps, always-truthy literal assertions, self-comparisons, and clean falsifiable tests.
+- Verified 500-package PyPI empirical study summary panel linking to the handbook study chapter.
 - Live JSON inspection (`ostensible-inspect/1`) through `inspect_source_str` and `parse_settings_str` with highlighted diffs per mutant.
 
 ## Building the Playground Locally

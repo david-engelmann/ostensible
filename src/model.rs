@@ -9,8 +9,8 @@ use crate::jsonvalue::JsonValue;
 
 /// One static finding in one test file.
 ///
-/// The scan reports `mock_return_value`, `self_comparison`, and
-/// `constant_assert`.
+/// The scan reports `mock_return_value`, `self_comparison`,
+/// `constant_assert`, `tuple_assert`, and `always_truthy_assert`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StaticFinding {
     pub kind: String,

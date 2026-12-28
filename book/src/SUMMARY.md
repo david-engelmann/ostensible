@@ -1,6 +1,7 @@
 # Summary
 
 - [Overview](introduction.md)
+- [500-Package PyPI Study](STUDY.md)
 - [Operator Guide](GUIDE.md)
 - [CLI Reference](CLI.md)
 - [GitHub Actions and CI](CI.md)

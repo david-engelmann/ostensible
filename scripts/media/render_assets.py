@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DOCS_MEDIA = REPO_ROOT / "docs" / "media"
-VERSION = "0.26.1"
+VERSION = "0.30.0"
 VERSION_TAG = f"v{VERSION}"
 
 THEMES = {
@@ -182,7 +182,7 @@ def render_hero_svg(mode: str) -> str:
   <text x="664" y="298" fill="{p['body']}" font-family="{FONT_MONO}" font-size="10">schema: ostensible-report/3</text>
 
   <rect x="28" y="342" width="904" height="32" rx="9" fill="{p['surface2']}" stroke="{p['stroke']}" stroke-width="1"/>
-  <text x="46" y="362" fill="{p['muted']}" font-family="{FONT_MONO}" font-size="11">Zero-dep Rust  |  PR --changed &amp; --budget  |  Browser WASM Lab  |  GitHub Action</text>
+  <text x="46" y="362" fill="{p['muted']}" font-family="{FONT_MONO}" font-size="11">500 PyPI pkgs (433,493 tests)  |  99.88% CPython 3.12 parity  |  190 unfalsifiable  |  3.53% dynamic survivors</text>
 </svg>
 """
 
@@ -308,8 +308,8 @@ def render_social_card_svg() -> str:
   <text x="152" y="236" fill="#f8fafc" font-family="{FONT_SANS}" font-size="68" font-weight="800" letter-spacing="-1.6">ostensible</text>
   <text x="58" y="308" fill="#f8fafc" font-family="{FONT_SANS}" font-size="34" font-weight="750">Can the test actually fail?</text>
   <text x="58" y="350" fill="#f8fafc" font-family="{FONT_SANS}" font-size="34" font-weight="750">Convict decorative suites fast</text>
-  <text x="58" y="400" fill="#9ca3af" font-family="{FONT_SANS}" font-size="20">Pure-Rust mock tautology scanner + 4-family pytest</text>
-  <text x="58" y="429" fill="#9ca3af" font-family="{FONT_SANS}" font-size="20">mutation panel with PR scoping and WASM browser lab.</text>
+  <text x="58" y="400" fill="#9ca3af" font-family="{FONT_SANS}" font-size="20">500 PyPI pkgs · 433,493 tests · 99.88% parse parity</text>
+  <text x="58" y="429" fill="#9ca3af" font-family="{FONT_SANS}" font-size="20">190 unfalsifiable assertions · 3.53% dynamic survivors.</text>
 
   <rect x="708" y="182" width="514" height="278" rx="18" fill="#14161c" stroke="#2f3545" stroke-width="1.6"/>
   <rect x="728" y="204" width="474" height="52" rx="10" fill="#0b291d" stroke="#34d399" stroke-width="1.4"/>
@@ -329,10 +329,10 @@ def render_social_card_svg() -> str:
   <text x="1182" y="424" text-anchor="end" fill="#cbd5e1" font-family="{FONT_MONO}" font-size="15">ostensible-report/3</text>
 
   <rect x="58" y="532" width="188" height="44" rx="22" fill="#32101a" stroke="#f43f5e" stroke-width="1.4"/>
-  <text x="152" y="560" text-anchor="middle" fill="#fb7185" font-family="{FONT_MONO}" font-size="15" font-weight="700">Zero-Dep Rust</text>
+  <text x="152" y="560" text-anchor="middle" fill="#fb7185" font-family="{FONT_MONO}" font-size="15" font-weight="700">--static-only</text>
 
   <rect x="262" y="532" width="188" height="44" rx="22" fill="#14161c" stroke="#33394a" stroke-width="1.3"/>
-  <text x="356" y="560" text-anchor="middle" fill="#e5e7eb" font-family="{FONT_MONO}" font-size="15" font-weight="600">Static + Mutate</text>
+  <text x="356" y="560" text-anchor="middle" fill="#e5e7eb" font-family="{FONT_MONO}" font-size="15" font-weight="600">SARIF 2.1.0</text>
 
   <rect x="466" y="532" width="194" height="44" rx="22" fill="#14161c" stroke="#33394a" stroke-width="1.3"/>
   <text x="563" y="560" text-anchor="middle" fill="#e5e7eb" font-family="{FONT_MONO}" font-size="15" font-weight="600">WASM Tautology Lab</text>
@@ -342,6 +342,59 @@ def render_social_card_svg() -> str:
 
   <rect x="876" y="532" width="236" height="44" rx="22" fill="#14161c" stroke="#33394a" stroke-width="1.3"/>
   <text x="994" y="560" text-anchor="middle" fill="#e5e7eb" font-family="{FONT_MONO}" font-size="15" font-weight="600">PR --changed &amp; --budget</text>
+</svg>
+"""
+
+
+def render_profile_card_svg(mode: str, compact: bool = False) -> str:
+    """Responsive GitHub profile card matching david-engelmann/README.md card dimensions."""
+    p = THEMES[mode]
+    w, h = (360, 276) if compact else (423, 262)
+    pad = 16 if compact else 20
+    inner = w - pad * 2
+    title_text = (
+        "ostensible. 500 popular PyPI packages audited with zero Python executed. "
+        "433,493 test functions scanned in 143.5 seconds at 99.88% CPython 3.12 parse parity. "
+        "190 non-reflexivity unfalsifiable assertions across 43 packages and 800 self-comparisons. "
+        "27 of 765 dynamic test functions (3.53%) stayed green under every applicable mutant across 23 pure-Python packages."
+    )
+    rows = [
+        ("STATIC  500 PyPI pkgs", "433,493 tests", p["blue_bg"], p["blue_ink"]),
+        ("UNFALSIFIABLE  4 rules", "190 in 43 pkgs", p["amber_bg"], p["amber_ink"]),
+        ("DIRECT BUGS  mock/tuple/lit", "49 in 21 pkgs", p["red_bg"], p["red_ink"]),
+        ("DYNAMIC  23 pkgs · pytest", "27/765 (3.53%)", p["rose_bg"], p["rose_ink"]),
+    ]
+    row_svg = []
+    y0 = 104 if compact else 98
+    rh = 31 if compact else 29
+    gap = 6
+    fs_row = 10.5 if compact else 11.2
+    for idx, (left, right, bg, ink) in enumerate(rows):
+        y = y0 + idx * (rh + gap)
+        row_svg.append(
+            f'<rect x="{pad}" y="{y}" width="{inner}" height="{rh}" rx="7" fill="{bg}" stroke="{ink}" stroke-opacity="0.45" stroke-width="1"/>'
+            f'<text x="{pad + 10}" y="{y + rh - 10}" fill="{p["head"]}" font-family="{FONT_MONO}" font-size="{fs_row}" font-weight="600">{left}</text>'
+            f'<text x="{w - pad - 10}" y="{y + rh - 10}" text-anchor="end" fill="{ink}" font-family="{FONT_MONO}" font-size="{fs_row}" font-weight="750">{right}</text>'
+        )
+    footer_y = h - 18
+    footer_left = "99.88% CPython 3.12 parity" if compact else "99.88% CPython 3.12 parity · 800 self-comparisons separate"
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img">
+  <title>{title_text}</title>
+  <rect x="0.5" y="0.5" width="{w - 1}" height="{h - 1}" rx="15" fill="{p['bg0']}" stroke="{p['frame']}" stroke-width="1"/>
+  <path d="M19 0.5H{w - 19}" stroke="{p['accent']}" stroke-width="1.5" stroke-opacity="0.7"/>
+  <g transform="translate({pad}, {16 if compact else 14})">
+    <rect x="0" y="0" width="24" height="24" rx="6" fill="{p['surface']}" stroke="{p['accent']}" stroke-width="1.6"/>
+    <circle cx="12" cy="12" r="7" fill="{p['rose_bg']}" stroke="{p['accent']}" stroke-width="1.4"/>
+    <path d="M8.5 12.2 L11 14.7 L15.5 9.5" fill="none" stroke="{p['green_ink']}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="33" y="17" fill="{p['title']}" font-family="{FONT_SANS}" font-size="16" font-weight="750" letter-spacing="-0.3">ostensible</text>
+    <rect x="{inner - 64}" y="2" width="64" height="20" rx="10" fill="{p['rose_bg']}" stroke="{p['accent']}" stroke-width="1"/>
+    <text x="{inner - 32}" y="15.5" text-anchor="middle" fill="{p['rose_ink']}" font-family="{FONT_MONO}" font-size="10" font-weight="700">{VERSION_TAG}</text>
+  </g>
+  <text x="{pad}" y="{64 if compact else 60}" fill="{p['title']}" font-family="{FONT_SANS}" font-size="{13.5 if compact else 14.2}" font-weight="700">How many tests in 500 Python packages</text>
+  <text x="{pad}" y="{82 if compact else 78}" fill="{p['accent']}" font-family="{FONT_SANS}" font-size="{13.5 if compact else 14.2}" font-weight="700">can never fail? <tspan fill="{p['muted']}" font-weight="500" font-size="11.5">Zero-Python static + pytest.</tspan></text>
+  {"".join(row_svg)}
+  <text x="{pad}" y="{footer_y}" fill="{p['muted']}" font-family="{FONT_MONO}" font-size="9.8">{footer_left}</text>
+  <text x="{w - pad}" y="{footer_y}" text-anchor="end" fill="{p['green_ink']}" font-family="{FONT_MONO}" font-size="9.8" font-weight="700">143.5s</text>
 </svg>
 """
 
@@ -367,7 +420,8 @@ def chrome_render_svg_to_png(svg_path: Path, png_path: Path, width: int, height:
 </body></html>""",
             encoding="utf-8",
         )
-        subprocess.run(
+        temp_png = tmp / "render.png"
+        proc = subprocess.run(
             [
                 str(chrome),
                 "--headless=new",
@@ -377,15 +431,17 @@ def chrome_render_svg_to_png(svg_path: Path, png_path: Path, width: int, height:
                 f"--user-data-dir={tmp / 'chrome-profile'}",
                 "--default-background-color=00000000",
                 f"--window-size={width},{height}",
-                f"--screenshot={png_path}",
+                f"--screenshot={temp_png}",
                 html.resolve().as_uri(),
             ],
-            check=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-    got_w, got_h = png_dimensions(png_path)
-    assert (got_w, got_h) == (width, height), f"expected {width}x{height}, got {got_w}x{got_h}"
+        if not (temp_png.is_file() and temp_png.stat().st_size > 100):
+            raise RuntimeError(f"Chrome failed with rc={proc.returncode} and wrote no valid PNG")
+        got_w, got_h = png_dimensions(temp_png)
+        assert (got_w, got_h) == (width, height), f"expected {width}x{height}, got {got_w}x{got_h}"
+        shutil.move(str(temp_png), str(png_path))
 
 
 def resolve_pytest_executable() -> str:
@@ -433,6 +489,10 @@ def build_real_demo_cast(binary: Path, scratch: Path) -> Path:
         f"stale or mismatched release binary: rc={ver_rc} out={ver_out!r}"
     )
 
+    static_rc, static_out = run_cli(["--static-only", "examples/demo_project"])
+    assert static_rc == 0, f"expected 0 exit from --static-only, got {static_rc}"
+    assert "mode - static only" in static_out
+
     demo_rc, demo_out = run_cli(["--python", py_exe, "--jobs", "4", "examples/demo_project"])
     assert demo_rc == 0, f"expected 0 exit from demo_project, got {demo_rc}"
     assert "test_calc.py - can_fail" in demo_out
@@ -473,21 +533,26 @@ def build_real_demo_cast(binary: Path, scratch: Path) -> Path:
             return f"\x1b[35m{line}\x1b[0m"
         return line
 
-    emit(f"\x1b[1;35m# ostensible {VERSION_TAG} - convict tests that cannot fail\x1b[0m\r\n", 0.25)
+    emit(f"\x1b[1;35m# ostensible {VERSION_TAG} - 500 PyPI pkgs audited, zero Python static scan + 4-family mutation\x1b[0m\r\n", 0.25)
+    type_cmd("ostensible --static-only examples/demo_project")
+    for ln in static_out.splitlines()[:8]:
+        emit(colorize(ln) + "\r\n", 0.05)
+    emit("\r\n", 0.9)
+
     type_cmd("ostensible --jobs 4 examples/demo_project")
 
     demo_lines = demo_out.splitlines()
-    for ln in demo_lines[:11]:
-        emit(colorize(ln) + "\r\n", 0.06)
-    emit("\x1b[90m  ... (test_calc.py turned red under 9 of 9 mutants)\x1b[0m\r\n", 0.10)
-    for ln in demo_lines[-8:]:
-        emit(colorize(ln) + "\r\n", 0.09)
-    emit("\r\n", 1.5)
+    for ln in demo_lines[:7]:
+        emit(colorize(ln) + "\r\n", 0.05)
+    emit("\x1b[90m  ... (test_calc.py turned red under 9 of 9 mutants)\x1b[0m\r\n", 0.08)
+    for ln in demo_lines[-7:]:
+        emit(colorize(ln) + "\r\n", 0.07)
+    emit("\r\n", 1.1)
 
     type_cmd("ostensible --check --jobs 4 examples/agent_written")
-    for ln in chk_out.splitlines()[:12]:
-        emit(colorize(ln) + "\r\n", 0.07)
-    emit(f"\x1b[1;31mexit {chk_rc}\x1b[0m  \x1b[33m# convicted 3 static tautologies + decorative_candidate\x1b[0m\r\n", 2.1)
+    for ln in chk_out.splitlines()[:10]:
+        emit(colorize(ln) + "\r\n", 0.06)
+    emit(f"\x1b[1;31mexit {chk_rc}\x1b[0m  \x1b[33m# convicted 3 static tautologies + decorative_candidate\x1b[0m\r\n", 2.0)
 
     cast_path = scratch / "money-shot.cast"
     header = json.dumps({"version": 2, "width": 128, "height": 36, "title": f"ostensible {VERSION_TAG}"})
@@ -556,6 +621,8 @@ def generated_svgs() -> dict[Path, str]:
         out[DOCS_MEDIA / f"hero-{mode}.svg"] = render_hero_svg(mode)
         out[DOCS_MEDIA / f"how-it-works-{mode}.svg"] = render_how_it_works_svg(mode)
         out[DOCS_MEDIA / f"gate-truth-arc-{mode}.svg"] = render_gate_truth_arc_svg(mode)
+        out[DOCS_MEDIA / f"profile-card-{mode}.svg"] = render_profile_card_svg(mode, compact=False)
+        out[DOCS_MEDIA / f"profile-card-s-{mode}.svg"] = render_profile_card_svg(mode, compact=True)
     return out
 
 

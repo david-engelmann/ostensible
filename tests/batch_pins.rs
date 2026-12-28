@@ -73,7 +73,8 @@ fn mixed_project(root: &Path) -> PathBuf {
 }
 
 // Mechanical consequence of PORT30-4 and PORT31 adding new flags to USAGE.
-const USAGE_LINE: &str = "usage: ostensible [--json] [--timeout SECONDS] [--budget SECONDS] [--python PATH] [--changed BASE] [--file PATH] [--pytest-arg ARG] [--check] [--version] [--jobs N] [--completions SHELL] <project>";
+// Mechanical consequence of PORT37 adding --format and --static-only to USAGE.
+const USAGE_LINE: &str = "usage: ostensible [--json] [--format FORMAT] [--static-only] [--timeout SECONDS] [--budget SECONDS] [--python PATH] [--changed BASE] [--file PATH] [--pytest-arg ARG] [--check] [--version] [--jobs N] [--completions SHELL] <project>";
 
 fn refusal_text(cause: &str) -> String {
     format!("{USAGE_LINE}\nostensible: error: {cause}\n")

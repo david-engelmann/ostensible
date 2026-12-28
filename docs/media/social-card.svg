@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="ostensible social card">
-  <title>ostensible v0.26.1 - Convict tests that cannot fail</title>
+  <title>ostensible v0.30.0 - Convict tests that cannot fail</title>
   <defs>
     <radialGradient id="sc-glow" cx="24%" cy="34%" r="58%">
       <stop offset="0%" stop-color="#2a111a"/>
@@ -15,7 +15,7 @@
 
   <text x="58" y="68" fill="#9ca3af" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="19" font-weight="600">github.com/david-engelmann/ostensible</text>
   <rect x="1116" y="42" width="106" height="36" rx="18" fill="#32101a" stroke="#f43f5e" stroke-width="1.5"/>
-  <text x="1169" y="66" text-anchor="middle" fill="#fb7185" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="16" font-weight="700">v0.26.1</text>
+  <text x="1169" y="66" text-anchor="middle" fill="#fb7185" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="16" font-weight="700">v0.30.0</text>
 
   <g transform="translate(58, 178)">
     <rect x="0" y="0" width="74" height="74" rx="18" fill="#14161c" stroke="#f43f5e" stroke-width="2.6"/>
@@ -26,8 +26,8 @@
   <text x="152" y="236" fill="#f8fafc" font-family="'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="68" font-weight="800" letter-spacing="-1.6">ostensible</text>
   <text x="58" y="308" fill="#f8fafc" font-family="'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="34" font-weight="750">Can the test actually fail?</text>
   <text x="58" y="350" fill="#f8fafc" font-family="'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="34" font-weight="750">Convict decorative suites fast</text>
-  <text x="58" y="400" fill="#9ca3af" font-family="'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20">Pure-Rust mock tautology scanner + 4-family pytest</text>
-  <text x="58" y="429" fill="#9ca3af" font-family="'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20">mutation panel with PR scoping and WASM browser lab.</text>
+  <text x="58" y="400" fill="#9ca3af" font-family="'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20">500 PyPI pkgs · 433,493 tests · 99.88% parse parity</text>
+  <text x="58" y="429" fill="#9ca3af" font-family="'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20">190 unfalsifiable assertions · 3.53% dynamic survivors.</text>
 
   <rect x="708" y="182" width="514" height="278" rx="18" fill="#14161c" stroke="#2f3545" stroke-width="1.6"/>
   <rect x="728" y="204" width="474" height="52" rx="10" fill="#0b291d" stroke="#34d399" stroke-width="1.4"/>
@@ -47,10 +47,10 @@
   <text x="1182" y="424" text-anchor="end" fill="#cbd5e1" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="15">ostensible-report/3</text>
 
   <rect x="58" y="532" width="188" height="44" rx="22" fill="#32101a" stroke="#f43f5e" stroke-width="1.4"/>
-  <text x="152" y="560" text-anchor="middle" fill="#fb7185" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="15" font-weight="700">Zero-Dep Rust</text>
+  <text x="152" y="560" text-anchor="middle" fill="#fb7185" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="15" font-weight="700">--static-only</text>
 
   <rect x="262" y="532" width="188" height="44" rx="22" fill="#14161c" stroke="#33394a" stroke-width="1.3"/>
-  <text x="356" y="560" text-anchor="middle" fill="#e5e7eb" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="15" font-weight="600">Static + Mutate</text>
+  <text x="356" y="560" text-anchor="middle" fill="#e5e7eb" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="15" font-weight="600">SARIF 2.1.0</text>
 
   <rect x="466" y="532" width="194" height="44" rx="22" fill="#14161c" stroke="#33394a" stroke-width="1.3"/>
   <text x="563" y="560" text-anchor="middle" fill="#e5e7eb" font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="15" font-weight="600">WASM Tautology Lab</text>

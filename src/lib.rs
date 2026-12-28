@@ -1,7 +1,8 @@
 //! ostensible asks whether a test can fail.
 //!
 //! Pure-Rust static tautology scanner (`mock_return_value`,
-//! `self_comparison`, and `constant_assert`) and batched
+//! `self_comparison`, `constant_assert`, `tuple_assert`, and
+//! `always_truthy_assert`) and batched
 //! four-family `pytest` mutation panel (`return_none`,
 //! `compare_invert`, `bool_negate`, and `constant_shift`) for
 //! Python repositories, emitting deterministic `ostensible-report/3`
@@ -35,6 +36,7 @@ pub use model::{
     StaticFinding,
 };
 pub use mutations::{generate_mutants, GenerateRefusal};
+pub use report::{to_json, to_sarif, to_text, to_text_static_only};
 pub use runner::{
     analyse_project, analyse_project_with_jobs, analyse_project_with_options,
     cleanup_active_resources, install_signal_handlers, interrupted_signal,

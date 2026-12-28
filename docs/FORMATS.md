@@ -1,6 +1,6 @@
 # Ostensible Wire Formats (`ostensible-report/3`)
 
-Ostensible emits two deterministic output representations from the same analysis model, human-readable text (default) and sorted-key JSON (`--json`). Both carry the stable schema identifier `"ostensible-report/3"`.
+Ostensible emits three deterministic output representations from the same analysis model, human-readable text (default), sorted-key JSON (`--json` or `--format json`), and SARIF 2.1.0 (`--format sarif`). Text and JSON carry the stable schema identifier `"ostensible-report/3"`.
 
 ## JSON Schema (`--json`)
 
@@ -16,7 +16,7 @@ Top-level object keys (sorted lexicographically, 2-space indented)
 - `scope` Optional object present when `--changed` or `--file` scoped the run, carrying `files` (list of relative test paths), optional `base` (git ref), and optional `base_sha` (resolved 40-character merge-base or verified base commit SHA).
 - `static_findings` Array of static tautology objects carrying
   - `detail` Human-readable explanation naming the literal or expression.
-  - `kind` One of `"mock_return_value"`, `"self_comparison"`, or `"constant_assert"`.
+  - `kind` One of `"mock_return_value"`, `"self_comparison"`, `"constant_assert"`, `"tuple_assert"`, or `"always_truthy_assert"`.
   - `line` 1-based source line number in the test file.
   - `path` Relative path to the test file inside `<project>`.
 - `verdicts` Array of per-test-file verdict objects carrying
@@ -47,3 +47,14 @@ Top-level object keys (sorted lexicographically, 2-space indented)
   ]
 }
 ```
+
+## SARIF 2.1.0 Schema (`--format sarif`)
+
+`--format sarif` writes a deterministic sorted-key SARIF 2.1.0 document for GitHub Code Scanning and IDE integrations.
+
+- `$schema` Always `"https://json.schemastore.org/sarif-2.1.0.json"`.
+- `version` Always `"2.1.0"`.
+- `runs[0].tool.driver` Carries `name` (`"ostensible"`), `version` (package version), `informationUri`, and `rules` covering all five static kinds plus `"decorative_candidate"`.
+- `runs[0].results` Emits one `"warning"` entry per static finding (carrying the finding `kind`, `detail`, relative `uri`, and 1-based `startLine`) and one `"warning"` entry per `decorative_candidate` function or whole-file verdict.
+
+Under `--static-only`, JSON retains schema `"ostensible-report/3"` with `verdicts` standing empty, and text adds `mode - static only` and `skipped in static-only mode` while leaving normal reports byte identical.

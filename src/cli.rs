@@ -22,7 +22,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use crate::report::{to_json, to_text};
+use crate::report::{to_json, to_sarif, to_text, to_text_static_only};
 use crate::runner::{
     analyse_project_with_options, cleanup_active_resources, install_signal_handlers,
     interrupted_signal, pytest_importable, AnalysisOptions,
@@ -30,15 +30,17 @@ use crate::runner::{
 
 /// The one line every usage refusal prints.
 pub const USAGE: &str =
-    "usage: ostensible [--json] [--timeout SECONDS] [--budget SECONDS] [--python PATH] [--changed BASE] [--file PATH] [--pytest-arg ARG] [--check] [--version] [--jobs N] [--completions SHELL] <project>";
+    "usage: ostensible [--json] [--format FORMAT] [--static-only] [--timeout SECONDS] [--budget SECONDS] [--python PATH] [--changed BASE] [--file PATH] [--pytest-arg ARG] [--check] [--version] [--jobs N] [--completions SHELL] <project>";
 
-const HELP: &str = "usage: ostensible [--json] [--timeout SECONDS] [--budget SECONDS] [--python PATH] [--changed BASE] [--file PATH] [--pytest-arg ARG] [--check] [--version] [--jobs N] [--completions SHELL] <project>
+const HELP: &str = "usage: ostensible [--json] [--format FORMAT] [--static-only] [--timeout SECONDS] [--budget SECONDS] [--python PATH] [--changed BASE] [--file PATH] [--pytest-arg ARG] [--check] [--version] [--jobs N] [--completions SHELL] <project>
 
 Name the tests that no mutation in a fixed panel can turn red.
 
 options:
   -h, --help  show this help and exit
   --json  print the report as JSON instead of text
+  --format FORMAT  choose output format text, json, or sarif (default text)
+  --static-only  run only the pure-Rust static tautology scan with no pytest execution
   --timeout SECONDS  the timeout in seconds for each single test file run, standing at 30 where no flag gives it
   --budget SECONDS  total wall-clock budget in seconds across the run before marking unjudged files inconclusive
   --python PATH  the interpreter that runs the tests, standing resolved from the project and the environment where no flag gives it
@@ -51,9 +53,11 @@ options:
   --completions SHELL  print a shell completion script for bash, zsh, fish, or powershell and exit
 ";
 
-const LONG_FLAGS: [&str; 12] = [
+const LONG_FLAGS: [&str; 14] = [
     "--help",
     "--json",
+    "--format",
+    "--static-only",
     "--timeout",
     "--budget",
     "--python",
@@ -66,6 +70,13 @@ const LONG_FLAGS: [&str; 12] = [
     "--completions",
 ];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OutputFormat {
+    Text,
+    Json,
+    Sarif,
+}
+
 enum Parsed {
     Help,
     Version,
@@ -73,7 +84,8 @@ enum Parsed {
     Run {
         project: PathBuf,
         project_text: String,
-        json: bool,
+        format: OutputFormat,
+        static_only: bool,
         timeout: f64,
         budget: Option<f64>,
         python: Option<String>,
@@ -168,7 +180,8 @@ fn read_budget(text: &str) -> Option<f64> {
 
 fn parse(args: &[OsString]) -> Parsed {
     let mut project: Option<(PathBuf, String)> = None;
-    let mut json = false;
+    let mut format = OutputFormat::Text;
+    let mut static_only = false;
     let mut timeout: f64 = 30.0;
     let mut budget: Option<f64> = None;
     let mut python: Option<String> = None;
@@ -263,7 +276,16 @@ fn parse(args: &[OsString]) -> Parsed {
                             format!("argument --json: ignored explicit argument {value}"),
                         );
                     }
-                    json = true;
+                    format = OutputFormat::Json;
+                }
+                "--static-only" => {
+                    if let Some(value) = inline {
+                        return refusal(
+                            &deferred_cause,
+                            format!("argument --static-only: ignored explicit argument {value}"),
+                        );
+                    }
+                    static_only = true;
                 }
                 "--check" => {
                     if let Some(value) = inline {
@@ -348,6 +370,20 @@ fn parse(args: &[OsString]) -> Parsed {
                             }
                         };
                         return Parsed::Completions(shell);
+                    } else if matched[0] == "--format" {
+                        format = match value.as_str() {
+                            "text" => OutputFormat::Text,
+                            "json" => OutputFormat::Json,
+                            "sarif" => OutputFormat::Sarif,
+                            _ => {
+                                return refusal(
+                                    &deferred_cause,
+                                    format!(
+                                        "argument --format: invalid choice {value} (choose from text, json, sarif)"
+                                    ),
+                                );
+                            }
+                        };
                     } else if matched[0] == "--changed" {
                         if value.trim().is_empty() {
                             return refusal(
@@ -391,7 +427,8 @@ fn parse(args: &[OsString]) -> Parsed {
         Some((project, project_text)) => Parsed::Run {
             project,
             project_text,
-            json,
+            format,
+            static_only,
             timeout,
             budget,
             python,
@@ -431,7 +468,8 @@ pub fn run(args: &[OsString]) -> i32 {
         Parsed::Run {
             project,
             project_text,
-            json,
+            format,
+            static_only,
             timeout,
             budget,
             python,
@@ -446,7 +484,7 @@ pub fn run(args: &[OsString]) -> i32 {
                 return 2;
             }
             let interpreter = resolve_interpreter(&project, python.as_deref());
-            if !pytest_importable(&interpreter) {
+            if !static_only && !pytest_importable(&interpreter) {
                 eprintln!(
                     "pytest is not available to the chosen interpreter - {}",
                     interpreter.display()
@@ -460,6 +498,7 @@ pub fn run(args: &[OsString]) -> i32 {
                 changed_base: changed,
                 test_files: files,
                 pytest_args,
+                static_only,
             };
             match analyse_project_with_options(&project, timeout, &interpreter, &options) {
                 Ok(analysis) => {
@@ -467,10 +506,16 @@ pub fn run(args: &[OsString]) -> i32 {
                         cleanup_active_resources();
                         return 128 + sig;
                     }
-                    if json {
-                        println!("{}", to_json(&analysis));
-                    } else {
-                        print!("{}", to_text(&analysis));
+                    match format {
+                        OutputFormat::Text => {
+                            if static_only {
+                                print!("{}", to_text_static_only(&analysis));
+                            } else {
+                                print!("{}", to_text(&analysis));
+                            }
+                        }
+                        OutputFormat::Json => println!("{}", to_json(&analysis)),
+                        OutputFormat::Sarif => println!("{}", to_sarif(&analysis)),
                     }
                     if check
                         && (!analysis.static_findings.is_empty()
