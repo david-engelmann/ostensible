@@ -119,6 +119,20 @@
 
     main { max-width: 1380px; margin: 0 auto; padding: 20px 24px 40px; }
 
+    .study-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--accent);
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      font-size: 0.85rem;
+    }
+    .study-banner strong { font-family: var(--mono); color: var(--accent-bright); }
     .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
 
     .stats {
@@ -258,6 +272,17 @@
   </header>
 
   <main>
+    <div class="study-banner">
+      <div>
+        <strong>500-PACKAGE PYPI STUDY</strong> &middot;
+        <strong>433,493</strong> test functions scanned in <strong>143.5s</strong> (zero Python run) &middot;
+        <strong>99.88%</strong> CPython 3.12 parse parity &middot;
+        <strong>190</strong> unfalsifiable assertions + <strong>800</strong> self-comparisons &middot;
+        <strong>27 / 765 (3.53%)</strong> dynamic decorative tests across 23 pure-Python packages
+      </div>
+      <a class="btn" href="../STUDY.html">Read the Study</a>
+    </div>
+
     <div class="presets" id="preset-bar"></div>
 
     <div class="stats">
@@ -316,14 +341,28 @@
   <script type="module">
     const PRESETS = [
       {
-        name: "AI Mock Tautology",
+        name: "Mock Return Chain",
         test: `from unittest.mock import Mock\n\nfrom greeter import greet\n\n\ndef test_fetch_returns_what_it_was_told():\n    client = Mock()\n    client.fetch.return_value = 42\n    result = client.fetch()\n    assert result == 42\n`,
         code: `def greet(name):\n    return "hello " + name\n`,
         conftest: "",
         settings: ""
       },
       {
-        name: "conftest.py Yield Chain",
+        name: "Tuple Assert Trap",
+        test: `def parse_header(raw):\n    return raw.strip()\n\n\ndef test_header_tuple_trap():\n    assert (parse_header("ok") == "wrong", "never fails in Python")\n\n\ndef test_false_with_tuple_message():\n    assert (False, "expected loader argument")\n`,
+        code: `def parse_header(raw):\n    return raw.strip()\n`,
+        conftest: "",
+        settings: ""
+      },
+      {
+        name: "Always-Truthy Literal",
+        test: `def compute_pair(x):\n    return (x, x + 1)\n\n\ndef test_comma_instead_of_equals():\n    actual = [1, 2, 3]\n    assert [1, 2], actual\n\n\ndef test_string_literal_guard():\n    assert "Config line written"\n\n\ndef test_numeric_comma_typo():\n    assert 17, 19 == compute_pair(17)\n`,
+        code: `def compute_pair(x):\n    return (x, x + 1)\n`,
+        conftest: "",
+        settings: ""
+      },
+      {
+        name: "conftest.py Yield Fixture",
         test: `from service import authorize\n\n\ndef test_token_fixture(api_client):\n    token = api_client.issue()\n    assert token == "tok_ok"\n\n\ndef test_real_authorize():\n    assert authorize(21) is True\n`,
         code: `def authorize(age):\n    return age >= 18\n`,
         conftest: `import pytest\nfrom unittest.mock import Mock\n\n\n@pytest.fixture\ndef api_client():\n    client = Mock()\n    client.issue.return_value = "tok_ok"\n    yield client\n`,
@@ -337,25 +376,11 @@
         settings: ""
       },
       {
-        name: "4-Family Mutation Panel",
+        name: "Clean Falsifiable Test",
         test: `from calc import add_one, is_adult, is_enabled\n\n\ndef test_add_one():\n    assert add_one(2) == 3\n\n\ndef test_is_adult_boundary():\n    assert is_adult(18) is True\n    assert is_adult(17) is False\n\n\ndef test_enabled():\n    assert is_enabled() is True\n`,
         code: `def add_one(x):\n    return x + 1\n\n\ndef is_adult(age):\n    return age >= 18\n\n\ndef is_enabled():\n    return True\n`,
         conftest: "",
         settings: ""
-      },
-      {
-        name: "TestCase & Refused Class",
-        test: `import pytest\nimport unittest\n\n\n@pytest.fixture\ndef test_helper_fixture():\n    assert True\n\n\nclass PlainRefused:\n    __test__ = False\n    def test_ignored(self):\n        assert True\n\n\nclass LegacySuite(unittest.TestCase):\n    def test_inherited_case(self):\n        self.assertTrue(True)\n`,
-        code: `def score(n):\n    return n > 0\n`,
-        conftest: "",
-        settings: ""
-      },
-      {
-        name: "Custom pytest.toml Rules",
-        test: `from unittest.mock import Mock\n\n\ndef check_order_total():\n    gateway = Mock()\n    gateway.charge.return_value = 100\n    assert gateway.charge() == 100\n\n\ndef test_deselected_by_config():\n    assert True\n`,
-        code: `def total(price, qty):\n    return price * qty\n`,
-        conftest: "",
-        settings: `[pytest]\npython_functions = ["check_*"]\n`
       }
     ];
 
