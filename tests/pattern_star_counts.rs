@@ -87,8 +87,8 @@ fn test_two_starred_names_in_a_sequence_standing_as_a_class_keyword_subpattern_r
 }
 
 #[test]
-fn test_two_starred_names_in_a_sequence_standing_as_a_class_positional_subpattern_refuse_the_scan(
-) {
+fn test_two_starred_names_in_a_sequence_standing_as_a_class_positional_subpattern_refuse_the_scan()
+{
     let source = wrap("def helper(value):\n    match value:\n        case Point([*a, *b]):\n            return a\n    return None\n");
     assert_eq!(refusal(&source), UNPARSEABLE);
 }
