@@ -1,6 +1,6 @@
 # GitHub Actions and CI Integration
 
-Ostensible ships a reusable composite GitHub Action (`david-engelmann/ostensible@v0.26.1`) and works directly inside existing CI jobs after your project installs dependencies and starts services.
+Ostensible ships a reusable composite GitHub Action (`david-engelmann/ostensible@v0.30.0`) and works directly inside existing CI jobs after your project installs dependencies and starts services. It also runs in zero-Python `--static-only` mode with SARIF 2.1.0 output for GitHub Code Scanning.
 
 ## Reusable Composite Action (`action.yml`)
 
@@ -28,7 +28,7 @@ jobs:
           python3 -m venv .venv
           .venv/bin/pip install pytest -r requirements-dev.txt
       - name: Audit changed pytest files
-        uses: david-engelmann/ostensible@v0.26.1
+        uses: david-engelmann/ostensible@v0.30.0
         with:
           changed: origin/${{ github.base_ref }}
           budget: "180"
@@ -36,9 +36,27 @@ jobs:
           jobs: "4"
           check: "true"
           json-out: ostensible-report.json
+          sarif-out: ostensible.sarif
 ```
 
-When `summary` is `"true"` (the default), the action writes a per-file verdict table to `$GITHUB_STEP_SUMMARY` and sets outputs `exit-code`, `static-findings`, `decorative-candidates`, `budget-exhausted`, and `json-report`. Note that `--changed` requires git commit history for `git merge-base`, so keep `fetch-depth: 0` on `actions/checkout` in PR workflows. Under `--budget`, unjudged files stop as `inconclusive` (`"reason": "budget_exhausted"`) while completed static findings or `decorative_candidate` verdicts still exit `1` under `--check`.
+When `summary` is `"true"` (the default), the action writes a per-file verdict table to `$GITHUB_STEP_SUMMARY` and sets outputs `exit-code`, `static-findings`, `decorative-candidates`, `budget-exhausted`, `json-report`, and `sarif-report`. Set `static-only` to `"true"` for an instant zero-Python pull request check that skips `setup-python` and dependency installation completely. Note that `--changed` requires git commit history for `git merge-base`, so keep `fetch-depth: 0` on `actions/checkout` in PR workflows. Under `--budget`, unjudged files stop as `inconclusive` (`"reason": "budget_exhausted"`) while completed static findings or `decorative_candidate` verdicts still exit `1` under `--check`.
+
+## Fast Static-Only Check with GitHub Code Scanning (SARIF)
+
+```yaml
+      - name: Scan test tautologies without executing Python
+        id: scan
+        uses: david-engelmann/ostensible@v0.30.0
+        with:
+          static-only: "true"
+          jobs: "4"
+          check: "false"
+          sarif-out: ostensible.sarif
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: ostensible.sarif
+```
 
 ## Running Inside an Existing CI Job
 

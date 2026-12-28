@@ -1,6 +1,6 @@
 [package]
 name = "ostensible-playground"
-version = "0.26.1"
+version = "0.30.0"
 edition = "2021"
 publish = false
 description = "Zero-server WebAssembly browser playground bindings for ostensible."

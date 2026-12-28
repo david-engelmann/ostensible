@@ -2,6 +2,14 @@
 
 All notable changes to ostensible are recorded in this file.
 
+## 0.30.0 on 2026-12-28
+
+- Add zero-Python parallel `--static-only` scan mode with cached `conftest.py` readings, skipping `pytest` probing and scratch directory creation while retaining `ostensible-report/3` JSON (`PORT37-1`).
+- Add `--format text|json|sarif` (keeping `--json` as an alias for `--format json`) with deterministic SARIF 2.1.0 output, shell completions across all four shells, and `static-only` plus `sarif-out` support in `action.yml` (`PORT37-2`).
+- Add precision-gated `tuple_assert` and `always_truthy_assert` static tautology rules across `pyscan`, `report`, and `playground`, and record the rejection of `swallowed_assert` after pilot false-positive auditing (`PORT37-3`).
+- Repair three Python 3.12 parser parity bugs exposed by scanning 500 popular PyPI packages (unparenthesized tuple and starred `yield`, trailing commas in parenthesized target lists, and leading-zero checks on float, imaginary, and all-zero integer literals), cutting parser skips from `373` to `55` (`99.88%` CPython 3.12 parity) (`PORT37-4`).
+- Publish the 500-package PyPI empirical study in `docs/STUDY.md` (17-chapter handbook), upgrade the live WASM Lab with synthetic presets for all five static rules and the verified study panel, regenerate brand visuals and profile cards, and incorporate `PORT33` through `PORT36` (`skipped_files`, `__test__` standings, and sequence pattern starred-element counts) into the `0.30.0` crate release.
+
 ## 0.26.1 on 2026-12-10
 
 - Bind Linux `pytest` child processes with `PR_SET_PDEATHSIG` (`SIGKILL`) and parent-PID guard so uncatchable `SIGKILL` of `ostensible` never orphans children on Linux, and sweep stale dead-PID `ostensible-<pid>-<seq>` temp directories on Unix startup (`PORT32-1`).

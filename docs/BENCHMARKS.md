@@ -19,3 +19,4 @@ Measured on Apple Silicon (`macOS`, `rustc 1.100.0`, `pytest 9.1.1` on `examples
 | Mutant generation | `generate_mutants` (`calc.py`, 9 mutants) | `695 mutants/sec` (`12.951 ms/run`) | 4 deterministic operators |
 | Combined WASM inspection | `inspect_source_str` | `48 inspections/sec` (`20.868 ms/run`) | Backs browser playground |
 | End-to-end `pytest` sweep | `analyse_project_with_jobs` (`jobs=1` vs `jobs=4`) | `15.292 s` -> `6.094 s` (`2.51x`) | 2 test files, 10 mutant runs |
+| 500-package PyPI static sweep | `ostensible --static-only --jobs 8` | `148.5 files/sec` (`3,021.5 funcs/sec`) | `21,303` test files, `433,493` test functions in `143.47 s` |

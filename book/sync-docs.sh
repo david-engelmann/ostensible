@@ -38,6 +38,7 @@ intro = intro.replace("(docs/", "(")
 (book_src / "introduction.md").write_text(intro, encoding="utf-8")
 
 for doc_name in (
+    "STUDY.md",
     "GUIDE.md",
     "CLI.md",
     "CI.md",
