@@ -86,10 +86,7 @@ pub fn to_sarif(analysis: &Analysis) -> String {
     let mut results: Vec<JsonValue> = Vec::new();
     for finding in &analysis.static_findings {
         results.push(JsonValue::Object(vec![
-            (
-                "ruleId".to_string(),
-                JsonValue::Str(finding.kind.clone()),
-            ),
+            ("ruleId".to_string(), JsonValue::Str(finding.kind.clone())),
             ("level".to_string(), JsonValue::Str("warning".to_string())),
             (
                 "message".to_string(),

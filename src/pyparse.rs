@@ -1239,10 +1239,7 @@ impl Parser {
         let mut segment = vec![first];
         let mut trailing = false;
         while self.at_op(",") {
-            if self.peek_is_line_end(1)
-                || self.at_op_at(1, ")")
-                || self.at_op_at(1, "]")
-            {
+            if self.peek_is_line_end(1) || self.at_op_at(1, ")") || self.at_op_at(1, "]") {
                 self.bump();
                 trailing = true;
                 break;

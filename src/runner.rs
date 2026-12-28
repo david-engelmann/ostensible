@@ -1814,7 +1814,9 @@ pub fn analyse_project_with_options(
                     };
                     match outcome {
                         Ok(source) => chain.push(source),
-                        Err(reason) => record_skipped(&mut local_skipped, &candidate, &project, reason),
+                        Err(reason) => {
+                            record_skipped(&mut local_skipped, &candidate, &project, reason)
+                        }
                     }
                 }
             }
@@ -1836,7 +1838,10 @@ pub fn analyse_project_with_options(
         for (findings, local_skipped) in scan_results {
             static_findings.extend(findings);
             for (native, entry) in local_skipped {
-                if !skipped_record.iter().any(|(_, existing)| existing.path == entry.path) {
+                if !skipped_record
+                    .iter()
+                    .any(|(_, existing)| existing.path == entry.path)
+                {
                     skipped_record.push((native, entry));
                 }
             }
