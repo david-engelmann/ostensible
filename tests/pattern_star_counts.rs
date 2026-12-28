@@ -5,11 +5,15 @@
 //! assertion beside the refused shape, and fail on the
 //! head this slice's contract stands on, where the parser
 //! reads the file whole and the scan reports the finding.
-//! The eight standing pins hold the boundaries PORT36-4
+//! The nine standing pins hold the boundaries PORT36-4
 //! states, on both heads, the parenthesis and bare
 //! spellings refusing at the grammar as they refuse on
 //! the contract head, and the two demo reports
-//! regenerating byte identical.
+//! regenerating byte identical. One of the nine, the
+//! pin for one starred name in each of two nested
+//! sequences, stands added on CodeRabbit's review of
+//! the built head, the nested form of the per sequence
+//! standing standing otherwise unpinned.
 
 use std::fs;
 use std::path::PathBuf;
@@ -133,6 +137,12 @@ fn test_one_starred_name_in_a_sequence_stands() {
 #[test]
 fn test_one_starred_name_in_each_of_two_sibling_sequences_stands() {
     let source = wrap("def helper(value):\n    match value:\n        case [[*a], [*b]]:\n            return a\n    return None\n");
+    stands(&source);
+}
+
+#[test]
+fn test_one_starred_name_in_each_of_two_nested_sequences_stands() {
+    let source = wrap("def helper(value):\n    match value:\n        case [*a, [*b]]:\n            return a\n    return None\n");
     stands(&source);
 }
 
