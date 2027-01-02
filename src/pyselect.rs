@@ -987,6 +987,7 @@ fn has_unselected_test_shapes_inner(
         return Ok(false);
     }
     let tuple_bindings = tuple_bindings(&tree);
+    let unittest_bindings = unittest_bindings(&tree);
     let body_withheld = all_body_withheld_methods(&tree);
     let mut shaped: usize = 0;
     let mut top_level: Vec<(String, bool)> = Vec::new();
@@ -1010,7 +1011,8 @@ fn has_unselected_test_shapes_inner(
             continue;
         }
         let class_withheld = class_test_withheld(stmt, &classes, &standings);
-        let class_refused = constructor_refused(stmt, &classes, &tuple_bindings);
+        let class_refused = constructor_refused(stmt, &classes, &tuple_bindings)
+            && !is_testcase_class(stmt, &classes, &unittest_bindings, &HashSet::new());
         let mut methods: Vec<(String, bool)> = Vec::new();
         for member in def_body(stmt) {
             if is_funcdef(member) {
