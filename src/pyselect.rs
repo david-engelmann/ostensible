@@ -170,6 +170,7 @@ fn method_path(node: &Stmt, classes: &HashMap<String, &Stmt>, seen: &HashSet<usi
 fn selector_chain_guard(
     classes: &HashMap<String, &Stmt>,
     bindings: &(HashSet<String>, HashSet<String>),
+    tuple_bindings: &HashMap<String, bool>,
     settings: &CollectionSettings,
 ) -> Result<(), ScanRefusal> {
     for node in classes.values() {
@@ -180,7 +181,7 @@ fn selector_chain_guard(
         if reach >= SELECTOR_CHAIN_STANDING {
             return Err(crate::pyscan::recursion_refusal());
         }
-        if class_yields_methods(node, classes, bindings, settings)
+        if class_yields_methods(node, classes, bindings, tuple_bindings, settings)
             && method_path(node, classes, &HashSet::new()) >= SELECTOR_CHAIN_STANDING
         {
             return Err(crate::pyscan::recursion_refusal());
@@ -537,11 +538,239 @@ fn defines_init(node: &Stmt) -> bool {
         .any(|member| is_funcdef(member) && def_name(member) == "__init__")
 }
 
+/// Whether a class defines a __new__ of its own, the
+/// second constructor name of PORT38-6.
+fn defines_new(node: &Stmt) -> bool {
+    def_body(node)
+        .iter()
+        .any(|member| is_funcdef(member) && def_name(member) == "__new__")
+}
+
+/// The expression a decorator names, with one call layer
+/// unwrapped in the standing manner of the decorator
+/// readings.
+fn decorator_target(decorator: &Expr) -> &Expr {
+    match &decorator.kind {
+        ExprKind::Call { func, .. } => func.as_ref(),
+        _ => decorator,
+    }
+}
+
+/// Whether a decorator stands called with the keyword
+/// init set to the constant False, the exception of
+/// PORT38-1 and PORT38-2. The wider falsy constants stand
+/// outside the exception, as PORT38-8 states.
+fn decorator_init_false(decorator: &Expr) -> bool {
+    match &decorator.kind {
+        ExprKind::Call { keywords, .. } => keywords.iter().any(|keyword| {
+            keyword.arg.as_deref() == Some("init")
+                && matches!(
+                    &keyword.value.kind,
+                    ExprKind::Constant(ConstVal::Bool(false))
+                )
+        }),
+        _ => false,
+    }
+}
+
+/// Whether an expression stands as the bare name given.
+fn is_bare_name(expr: &Expr, name: &str) -> bool {
+    matches!(&expr.kind, ExprKind::Name(held) if held == name)
+}
+
+/// Whether an expression stands as the given attribute
+/// of the given bare name.
+fn is_attribute_of(expr: &Expr, module: &str, attr: &str) -> bool {
+    matches!(&expr.kind, ExprKind::Attribute { value, attr: held }
+        if held == attr && is_bare_name(value, module))
+}
+
+/// Whether a class carries the dataclass decorator of
+/// PORT38-1 in a spelling that generates a constructor,
+/// the bare name dataclass or the attribute dataclass of
+/// the bare name dataclasses, bare or called, saving the
+/// call whose init keyword carries the constant False.
+fn generates_dataclass_init(node: &Stmt) -> bool {
+    def_decorators(node).iter().any(|decorator| {
+        let target = decorator_target(decorator);
+        (is_bare_name(target, "dataclass") || is_attribute_of(target, "dataclasses", "dataclass"))
+            && !decorator_init_false(decorator)
+    })
+}
+
+/// Whether a class carries an attrs decorator of
+/// PORT38-2 in a spelling that generates a constructor,
+/// the attribute define or frozen or mutable of the bare
+/// name attrs, the attribute s or attrs of the bare name
+/// attr, or the bare name define or frozen or mutable,
+/// bare or called, saving the call whose init keyword
+/// carries the constant False. The bare names attrs and
+/// s standing alone name no machinery and stand outside
+/// the reading, as PORT38-8 states.
+fn generates_attrs_init(node: &Stmt) -> bool {
+    def_decorators(node).iter().any(|decorator| {
+        let target = decorator_target(decorator);
+        let spelled = match &target.kind {
+            ExprKind::Name(name) => matches!(name.as_str(), "define" | "frozen" | "mutable"),
+            ExprKind::Attribute { value, attr } => {
+                (is_bare_name(value, "attrs")
+                    && matches!(attr.as_str(), "define" | "frozen" | "mutable"))
+                    || (is_bare_name(value, "attr") && matches!(attr.as_str(), "s" | "attrs"))
+            }
+            _ => false,
+        };
+        spelled && !decorator_init_false(decorator)
+    })
+}
+
+/// Whether an expression is one of the four spellings
+/// whose call generates a tuple class, the bare name
+/// NamedTuple or namedtuple or the attribute NamedTuple
+/// of the bare name typing or the attribute namedtuple
+/// of the bare name collections, the call spellings of
+/// PORT38-3.
+fn is_tuple_call_spelling(func: &Expr) -> bool {
+    is_bare_name(func, "NamedTuple")
+        || is_bare_name(func, "namedtuple")
+        || is_attribute_of(func, "typing", "NamedTuple")
+        || is_attribute_of(func, "collections", "namedtuple")
+}
+
+/// The module body's bindings of names to calls of the
+/// tuple spellings, the third seat of PORT38-3, read in
+/// source order in the standing manner of the module
+/// readings. A name stands at the standing its last
+/// binding in the body leaves, a definition of the name
+/// or an assignment of any other value standing as a
+/// binding that is no tuple call.
+fn tuple_bindings(tree: &Module) -> HashMap<String, bool> {
+    let mut bindings: HashMap<String, bool> = HashMap::new();
+    for node in &tree.body {
+        match &node.kind {
+            StmtKind::Assign { targets, value } => {
+                let is_call = matches!(&value.kind, ExprKind::Call { func, .. } if is_tuple_call_spelling(func));
+                for target in targets {
+                    if let ExprKind::Name(name) = &target.kind {
+                        bindings.insert(name.clone(), is_call);
+                    }
+                }
+            }
+            StmtKind::ClassDef { name, .. } | StmtKind::FuncDef { name, .. } => {
+                bindings.insert(name.clone(), false);
+            }
+            _ => {}
+        }
+    }
+    bindings
+}
+
+/// Whether a class's bases carry a tuple spelling of
+/// PORT38-3 in any of its three seats, the bare name or
+/// the typing attribute standing as a base, a call of
+/// one of the four spellings standing as a base, or a
+/// name the module body binds to such a call standing
+/// as a base.
+fn tuple_base_refused(node: &Stmt, bindings: &HashMap<String, bool>) -> bool {
+    class_bases(node).iter().any(|base| match &base.kind {
+        ExprKind::Name(name) => {
+            name == "NamedTuple" || bindings.get(name).copied().unwrap_or(false)
+        }
+        ExprKind::Attribute { .. } => is_attribute_of(base, "typing", "NamedTuple"),
+        ExprKind::Call { func, .. } => is_tuple_call_spelling(func),
+        _ => false,
+    })
+}
+
+/// Whether a class's bases carry an enum spelling of
+/// PORT38-4, the bare name Enum or IntEnum or StrEnum or
+/// the attribute of the bare name enum. The bases Flag
+/// and IntFlag stand unprobed and outside the reading,
+/// as PORT38-8 states.
+fn enum_base_refused(node: &Stmt) -> bool {
+    class_bases(node).iter().any(|base| match &base.kind {
+        ExprKind::Name(name) => matches!(name.as_str(), "Enum" | "IntEnum" | "StrEnum"),
+        ExprKind::Attribute { .. } => ["Enum", "IntEnum", "StrEnum"]
+            .iter()
+            .any(|attr| is_attribute_of(base, "enum", attr)),
+        _ => false,
+    })
+}
+
+/// Whether a class's bases carry the TypedDict spelling
+/// of PORT38-5, the bare name or the attribute of the
+/// bare name typing.
+fn typeddict_base_refused(node: &Stmt) -> bool {
+    class_bases(node)
+        .iter()
+        .any(|base| is_bare_name(base, "TypedDict") || is_attribute_of(base, "typing", "TypedDict"))
+}
+
+/// Whether a class carries a refused constructor
+/// standing of its own, spelled in its body under either
+/// constructor name or generated onto it under
+/// PORT38-1 to PORT38-5.
+fn own_constructor_refused(node: &Stmt, bindings: &HashMap<String, bool>) -> bool {
+    defines_init(node)
+        || defines_new(node)
+        || generates_dataclass_init(node)
+        || generates_attrs_init(node)
+        || tuple_base_refused(node, bindings)
+        || enum_base_refused(node)
+        || typeddict_base_refused(node)
+}
+
+/// Whether a class's effective constructor stands
+/// refused under PORT38-6, its own standing read first
+/// and a local base's standing reaching it at any depth
+/// of the local chain, following local bases by name in
+/// base order with the cycle guard of the effective
+/// method reading. A base standing as no local class
+/// name stands unresolved under this reading, saving a
+/// base a reading of this section reads at the base
+/// itself.
+fn effective_constructor_refused(
+    node: &Stmt,
+    classes: &HashMap<String, &Stmt>,
+    bindings: &HashMap<String, bool>,
+    seen: &HashSet<usize>,
+) -> bool {
+    if own_constructor_refused(node, bindings) {
+        return true;
+    }
+    if seen.contains(&node.id) {
+        return false;
+    }
+    let mut seen = seen.clone();
+    seen.insert(node.id);
+    for base in class_bases(node) {
+        if let ExprKind::Name(name) = &base.kind {
+            if let Some(local) = classes.get(name) {
+                if effective_constructor_refused(local, classes, bindings, &seen) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Whether a class stands refused on its effective
+/// constructor, the gate PORT38-8 seats beside the
+/// spelled init reading.
+fn constructor_refused(
+    node: &Stmt,
+    classes: &HashMap<String, &Stmt>,
+    bindings: &HashMap<String, bool>,
+) -> bool {
+    effective_constructor_refused(node, classes, bindings, &HashSet::new())
+}
+
 /// Whether the selector names methods of this class.
 fn class_yields_methods(
     node: &Stmt,
     classes: &HashMap<String, &Stmt>,
     bindings: &(HashSet<String>, HashSet<String>),
+    tuple_bindings: &HashMap<String, bool>,
     settings: &CollectionSettings,
 ) -> bool {
     if is_fixture_definition(def_decorators(node)) {
@@ -553,7 +782,7 @@ fn class_yields_methods(
     if is_testcase_class(node, classes, bindings, &HashSet::new()) {
         return true;
     }
-    if defines_init(node) {
+    if constructor_refused(node, classes, tuple_bindings) {
         return false;
     }
     match &settings.python_classes {
@@ -664,7 +893,8 @@ fn selectable_test_items_inner(
             functions.insert(def_name(node).to_string(), node);
         }
     }
-    selector_chain_guard(&classes, &bindings, settings)?;
+    let tuple_bindings = tuple_bindings(&tree);
+    selector_chain_guard(&classes, &bindings, &tuple_bindings, settings)?;
     let standings = test_standings(&tree, &classes);
     if standings.module {
         return Ok(Vec::new());
@@ -690,7 +920,7 @@ fn selectable_test_items_inner(
         } else if is_classdef(node)
             && classes.get(def_name(node)).map(|held| held.id) == Some(node.id)
             && !class_test_withheld(node, &classes, &standings)
-            && class_yields_methods(node, &classes, &bindings, settings)
+            && class_yields_methods(node, &classes, &bindings, &tuple_bindings, settings)
         {
             let exclude_fixtures = !is_testcase_class(node, &classes, &bindings, &HashSet::new());
             let nodes = test_method_nodes(node, &classes, &HashSet::new());
@@ -756,6 +986,7 @@ fn has_unselected_test_shapes_inner(
     if standings.module {
         return Ok(false);
     }
+    let tuple_bindings = tuple_bindings(&tree);
     let body_withheld = all_body_withheld_methods(&tree);
     let mut shaped: usize = 0;
     let mut top_level: Vec<(String, bool)> = Vec::new();
@@ -779,12 +1010,14 @@ fn has_unselected_test_shapes_inner(
             continue;
         }
         let class_withheld = class_test_withheld(stmt, &classes, &standings);
+        let class_refused = constructor_refused(stmt, &classes, &tuple_bindings);
         let mut methods: Vec<(String, bool)> = Vec::new();
         for member in def_body(stmt) {
             if is_funcdef(member) {
                 let counts = !is_fixture_definition(def_decorators(member))
                     && shaped_name(def_name(member), settings)
                     && !class_withheld
+                    && !class_refused
                     && !body_withheld.contains(&member.id)
                     && !standings.withheld_methods.contains(&member.id);
                 let name = def_name(member).to_string();
