@@ -380,3 +380,17 @@ fn test_a_named_dataclass_beside_a_live_function_counts_no_shape() {
     assert!(named.contains(&"test_live".to_string()));
     assert!(!unselected(source, &named));
 }
+
+#[test]
+fn test_a_testcase_class_spelling_an_init_counts_its_unselected_shapes() {
+    let source = "import unittest\n\n\nclass TestSpelled(unittest.TestCase):\n    def __init__(self, method_name=\"runTest\"):\n        super().__init__(method_name)\n\n    def test_selected(self):\n        assert True\n\n\nclass Helper:\n    def test_hidden(self):\n        assert True\n";
+    let named = items(source);
+    assert_eq!(named, ["TestSpelled::test_selected"]);
+    assert!(unselected(source, &named));
+}
+
+#[test]
+fn test_the_init_exception_reads_the_constant_false_alone() {
+    let source = "from dataclasses import dataclass\nfrom attrs import define\n\nFLAG = False\n\n\n@dataclass(init=0)\nclass TestZero:\n    x: int\n\n    def test_value(self):\n        assert self.x == 1\n\n\n@dataclass(init=None)\nclass TestNone:\n    x: int\n\n    def test_value(self):\n        assert self.x == 1\n\n\n@dataclass(init=FLAG)\nclass TestNamed:\n    x: int\n\n    def test_value(self):\n        assert self.x == 1\n\n\n@define(init=0)\nclass TestAttrsZero:\n    x: int\n\n    def test_value(self):\n        assert self.x == 1\n";
+    assert_eq!(items(source), Vec::<String>::new());
+}
